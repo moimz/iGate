@@ -153,7 +153,7 @@ struct AllowListPage: View {
 		VStack(alignment: .leading, spacing: 0) {
 			Table(model.allow, selection: $selection) {
 				TableColumn("이름") { e in Text(e.name).foregroundStyle(e.isExpired ? .secondary : .primary) }
-				TableColumn("주소") { e in Text(e.address).monospacedDigit() }
+				TableColumn("주소") { e in IPLabel(address: e.address) }
 				TableColumn("만료") { e in Text(expiry(e)).foregroundStyle(e.isExpired ? .red : .secondary) }
 					.width(min: 90, ideal: 120)
 				TableColumn("추가한 기기") { e in Text(e.addedBy).foregroundStyle(.secondary) }
@@ -204,6 +204,20 @@ struct AllowListPage: View {
 	}
 }
 
+/// 🇰🇷 1.2.3.4 — 국기는 RIR 등록 나라(GeoIP), 마우스를 올리면 나라 이름
+struct IPLabel: View {
+	let address: String
+	var body: some View {
+		let ip = String(address.split(separator: "/").first ?? "")
+		let geo = GeoIP.shared
+		HStack(spacing: 6) {
+			Text(geo.flag(ip).isEmpty ? "　" : geo.flag(ip)).frame(width: 20)
+			Text(address).monospacedDigit()
+		}
+		.help(geo.countryName(ip) ?? "")
+	}
+}
+
 private struct PendingAddress: Identifiable { var address: String; var id: String { address } }
 
 struct AddAllowSheet: View {
@@ -251,8 +265,8 @@ struct BlockLogPage: View {
 		VStack(alignment: .leading, spacing: 0) {
 			Text(summary).foregroundStyle(.secondary).padding(12)
 			Table(model.blocked.sorted { $0.last > $1.last }) {
-				TableColumn("IP") { b in Text(b.address).monospacedDigit() }
-					.width(min: 130, ideal: 150)
+				TableColumn("IP") { b in IPLabel(address: b.address) }
+					.width(min: 150, ideal: 170)
 				TableColumn("처음") { b in Text(b.first.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary) }
 					.width(min: 150, ideal: 170)
 				TableColumn("마지막") { b in Text(b.last.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary) }

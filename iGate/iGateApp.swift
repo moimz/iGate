@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		ProcessInfo.processInfo.disableSuddenTermination()
 		MainActor.assumeIsolated {
 			GateModel.shared.launched()
+			GeoIP.shared.start()
 			StatusMenu.shared.install()
 			Task { await GateModel.shared.refreshExternalIP() }
 		}

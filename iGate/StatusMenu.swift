@@ -120,7 +120,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 			menu.addItem(info(m.helperInstalled ? "없음" : "관리자 에이전트가 없어 아직 기록이 없습니다", dim: true))
 		} else {
 			for b in recent {
-				let it = action("\(b.address)  ·  \(b.count.formatted())번", #selector(allowBlocked(_:)))
+				let flag = GeoIP.shared.flag(b.address)
+				let it = action("\(flag.isEmpty ? "" : flag + " ")\(b.address)  ·  \(b.count.formatted())번", #selector(allowBlocked(_:)))
 				it.representedObject = b.address
 				it.toolTip = "눌러서 허용 목록에 넣기"
 				menu.addItem(it)
