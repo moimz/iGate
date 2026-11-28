@@ -81,15 +81,20 @@ struct GeneralPage: View {
 			Section {
 				LabeledContent("root 도우미") {
 					HStack {
+						// 켜짐 초록 · 꺼짐 빨강 (사용자 2026-11-29)
+						Circle().fill(model.registration == .enabled ? Color.green : Color.red).frame(width: 8, height: 8)
 						Text(helperText).foregroundStyle(.secondary).lineLimit(1).fixedSize()
 						switch model.registration {
 						case .enabled:
 							Button("제거") { model.helperError = HelperClient.shared.uninstall(); refresh() }
 						case .requiresApproval:
-							Button("시스템 설정 열기") { SMAppService.openSystemSettingsLoginItems() }
+							EmptyView()   // 등록은 됐고 허용만 남음 → 옆 "시스템 설정…" 으로
 						default:
+							// 등록하고, 허용이 필요하면 시스템 설정을 바로 연다
 							Button("설치…") { model.helperError = HelperClient.shared.install(); refresh() }
 						}
+						// 로그인 항목 및 확장 화면: 허용 · 끄기를 직접 할 때
+						Button("시스템 설정…") { SMAppService.openSystemSettingsLoginItems() }
 					}
 					.frame(maxWidth: .infinity, alignment: .trailing)
 				}
