@@ -12,6 +12,8 @@ let anchor = "com.apple/iGate"
 let dir = URL(fileURLWithPath: "/Library/Application Support/iGate", isDirectory: true)
 let configURL = dir.appendingPathComponent("config.json")
 let tokenURL = dir.appendingPathComponent("pf-token")
+/// 차단 기록. 메모리에만 두면 업데이트 · 재시동 때 날아가서(빌드 16) 1분마다 · 끝날 때 저장
+let blockedURL = dir.appendingPathComponent("blocked.json")
 
 /// 늘 통과: 루프백 · 사설 · 링크 로컬 (앱 GateModel.alwaysAllow 와 같게)
 let lanTable = "127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, ::1, fe80::/10, fc00::/7"
@@ -72,6 +74,9 @@ final class Gate {
 		let oldToken = try? String(contentsOf: tokenURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
 		try? FileManager.default.removeItem(at: tokenURL)
 		if let d = try? Data(contentsOf: configURL), let c = GateConfig.from(d) { config = c; configured = true }
+		if let d = try? Data(contentsOf: blockedURL), let b = [HelperStatus.Blocked].from(d) {
+			blocked = Dictionary(b.map { ($0.address, $0) }, uniquingKeysWith: { a, _ in a })
+		}
 		_ = exeStamp
 		log("시작: \(exePath) 켜짐=\(config.enabled) 허용 \(config.allow.count)개")
 		// 업데이트로 다시 떴으면 앞 규칙이 아직 걸려 있다(재시동 뒤면 pf 가 꺼져 있어 없다) → 앱이 다시 붙을 때까지 30초 이어서 쥔다.
@@ -109,7 +114,16 @@ final class Gate {
 		return s
 	}
 
-	func clearBlocked() { blocked = [:] }
+	func clearBlocked() { blocked = [:]; blockedDirty = true; saveBlocked() }
+
+	private var blockedDirty = false
+	private var lastBlockedSave = Date()
+	func saveBlocked() {
+		guard blockedDirty else { return }
+		try? Array(blocked.values).json().write(to: blockedURL, options: .atomic)
+		blockedDirty = false
+		lastBlockedSave = Date()
+	}
 
 	func appConnected() {
 		appConnections += 1
@@ -146,10 +160,12 @@ final class Gate {
 		if stamp() != exeStamp {
 			// 규칙 · 토큰은 그대로 두고 끝낸다 → 새 도우미가 넘겨받는다 (빼고 끝내면 다시 뜰 때까지 몇 초 ~ 10초 열린다: 빌드 9 시험에서 12초)
 			log("실행 파일이 바뀜 — 규칙은 두고 다시 뜸")
+			saveBlocked()
 			stopTcpdump()
 			exit(0)
 		}
 		sync()
+		if Date().timeIntervalSince(lastBlockedSave) >= 60 { saveBlocked() }
 		let cut = Date().addingTimeInterval(-120)
 		recentSYN = recentSYN.filter { $0.value > cut }
 	}
@@ -299,6 +315,7 @@ final class Gate {
 			if !b.udpPorts.contains(port) { b.udpPorts.append(port); b.udpPorts.sort() }
 		} else if !b.ports.contains(port) { b.ports.append(port); b.ports.sort() }
 		blocked[ip] = b
+		blockedDirty = true
 		// 너무 많아지면 오래된 것부터 버린다
 		if blocked.count > 5000 {
 			for k in blocked.values.sorted(by: { $0.last < $1.last }).prefix(1000).map(\.address) { blocked[k] = nil }
@@ -340,6 +357,7 @@ termSource.setEventHandler {
 	// launchd 가 끝낼 때(도우미 끔 · 앱 지움 · 업데이트): 규칙을 뺀다(열린 쪽으로). 관리할 도우미 없이 규칙만 남아
 	// 계속 막히는 일이 없게. 업데이트 · 재시작이면 KeepAlive 로 곧 다시 떠 config.json 으로 다시 건다.
 	log("SIGTERM — 규칙 빼고 끝냄")
+	Gate.shared.saveBlocked()
 	Gate.shared.turnOff()
 	exit(0)
 }
