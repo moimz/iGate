@@ -193,7 +193,7 @@ final class Gate {
 		table <igate_lan> const { \(lanTable) }
 		table <igate_allow> persist
 		pass in quick on lo0 all
-		pass out quick proto udp all keep state
+		pass out quick proto udp all keep state (udp.multiple 300, udp.single 120)
 		pass in quick from <igate_lan> to any
 		pass in quick from <igate_allow> to any
 		block drop in log quick proto tcp from any to any flags S/SA
@@ -201,7 +201,8 @@ final class Gate {
 
 		"""
 		// UDP 는 연결 표시(SYN)가 없어 들어오는 건 다 막고, 이 Mac 이 먼저 보낸 UDP 만 상태(keep state)로 응답을 들인다
-		// (DNS · NTP · QUIC · iVNC 고성능 영상 등). 허용 · LAN 은 TCP · UDP 모두 통과 (사용자 2026-11-29 UDP 도 차단)
+		// (DNS · NTP · QUIC · iVNC 고성능 영상 등). 상태는 오가면 5분 · 한쪽만이면 2분 유지 — 기본 60초면 쉬던 QUIC(애플 443)의
+		// 늦은 응답이 새 연결로 보여 차단됐다 (2026-11-29 차단 기록에 17.248.221.68 → 56426). 허용 · LAN 은 TCP · UDP 모두 통과 (사용자 2026-11-29 UDP 도 차단)
 		// ↑ 끝 빈 줄: pfctl 은 마지막 줄 끝에 줄바꿈이 없으면 그 줄을 syntax error 로 본다 (빌드 4 에서 겪음)
 	}
 
@@ -309,7 +310,8 @@ final class Gate {
 		let src = String(parts[0]), dst = String(parts[2].dropLast())   // dst 끝 ':' 빼기
 		guard let sDot = src.lastIndex(of: "."), let dDot = dst.lastIndex(of: "."), let port = Int(dst[dst.index(after: dDot)...]) else { return }
 		let ip = String(src[..<sDot])
-		let udp = rest.contains(": UDP")
+		// TCP 줄에는 늘 "Flags [" 가 있다. UDP 는 tcpdump 가 "UDP" 가 아니라 "quic" 등으로 풀어 쓰기도 해서(443) 이걸로 가린다
+		let udp = !rest.contains("Flags [")
 		let now = Date()
 		if let seen = recentSYN[src], now.timeIntervalSince(seen) < 120 { return }   // 같은 접속의 재전송 (UDP 는 같은 보낸 쪽 포트의 2분 안 패킷)
 		recentSYN[src] = now
