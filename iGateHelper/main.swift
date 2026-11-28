@@ -70,7 +70,8 @@ final class Gate {
 		releaseToken()
 		pfctl("-a", anchor, "-F", "all")
 		if let d = try? Data(contentsOf: configURL), let c = GateConfig.from(d) { config = c; configured = true }
-		log("시작: 켜짐=\(config.enabled) 허용 \(config.allow.count)개")
+		_ = exeStamp
+		log("시작: \(exePath) 켜짐=\(config.enabled) 허용 \(config.allow.count)개")
 		sync()
 		Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Gate.shared.tick() }
 	}
@@ -112,19 +113,21 @@ final class Gate {
 
 	// MARK: 적용
 
-	/// 앱을 새로 설치해도 launchd 는 떠 있는 도우미를 그대로 둔다 → 실행 파일이 바뀌면 스스로 끝내고 KeepAlive 로 새 파일로 뜬다
-	private let exeStamp = Gate.stamp()
-	private static func stamp() -> String {
-		// launchd 는 BundleProgram 을 상대 경로("Contents/MacOS/iGateHelper")로 넘겨 arguments[0] 로는 못 찾는다 → 커널에 실제 경로를 묻는다
+	/// 앱을 새로 설치해도 launchd 는 떠 있는 도우미를 그대로 둔다 → 실행 파일이 바뀌면 스스로 끝내고 KeepAlive 로 새 파일로 뜬다.
+	/// 경로는 처음 뜰 때 한 번만 잡는다: 설치 때 옛 앱이 휴지통으로 가면 실행 중인 파일의 경로도 휴지통으로 따라가서(빌드 7),
+	/// 그 뒤에 다시 물으면 바뀐 걸 못 본다. launchd 는 BundleProgram 을 상대 경로로 넘겨 arguments[0] 도 못 쓴다 → proc_pidpath
+	private let exePath: String = {
 		var buf = [CChar](repeating: 0, count: 4096)
-		guard proc_pidpath(getpid(), &buf, UInt32(buf.count)) > 0 else { return "" }
-		let path = String(cString: buf)
-		guard let a = try? FileManager.default.attributesOfItem(atPath: path) else { return "" }
+		return proc_pidpath(getpid(), &buf, UInt32(buf.count)) > 0 ? String(cString: buf) : ""
+	}()
+	private lazy var exeStamp = stamp()
+	private func stamp() -> String {
+		guard let a = try? FileManager.default.attributesOfItem(atPath: exePath) else { return "없음" }
 		return "\(a[.systemFileNumber] ?? 0)-\(a[.modificationDate] ?? 0)"
 	}
 
 	private func tick() {
-		if Gate.stamp() != exeStamp {
+		if stamp() != exeStamp {
 			log("실행 파일이 바뀜 — 다시 뜸")
 			turnOff()
 			exit(0)
