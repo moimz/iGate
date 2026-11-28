@@ -112,7 +112,20 @@ final class Gate {
 
 	// MARK: 적용
 
+	/// 앱을 새로 설치해도 launchd 는 떠 있는 도우미를 그대로 둔다 → 실행 파일이 바뀌면 스스로 끝내고 KeepAlive 로 새 파일로 뜬다
+	private let exeStamp = Gate.stamp()
+	private static func stamp() -> String {
+		let path = CommandLine.arguments[0]
+		guard let a = try? FileManager.default.attributesOfItem(atPath: path) else { return "" }
+		return "\(a[.systemFileNumber] ?? 0)-\(a[.modificationDate] ?? 0)"
+	}
+
 	private func tick() {
+		if Gate.stamp() != exeStamp {
+			log("실행 파일이 바뀜 — 다시 뜸")
+			turnOff()
+			exit(0)
+		}
 		if let r = revertAt, r <= Date(), let p = previous {
 			log("확인이 없어 되돌림")
 			config = p
