@@ -238,6 +238,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 }
 
 
+/// 직접 그린 메뉴 줄을 시스템 메뉴 줄과 같게 (맥 26, 사용자 2026-11-29 "높이 · 여백이 다르고 파란 강조가 아니다"):
+/// 줄 높이 24pt(보통 줄을 재 보니 22 가 아니라 24), 마우스를 올리면 강조 색(파랑) 둥근 막대 + 흰 글자
+enum MenuRowStyle {
+	static let height: CGFloat = 24
+	static func drawHighlight(_ bounds: NSRect) {
+		NSColor.selectedContentBackgroundColor.setFill()
+		NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 6, yRadius: 6).fill()
+	}
+}
+
 /// 메뉴 줄 하나를 직접 그린다: 왼쪽 글(28pt 에서, 체크 칸 오른쪽) · 오른쪽 글(끝에서 14pt). 누르면 메뉴를 닫고 동작
 final class MenuLineView: NSView {
 	private let left: String, right: String, action: () -> Void
@@ -247,7 +257,7 @@ final class MenuLineView: NSView {
 		let font = NSFont.menuFont(ofSize: 0)
 		let w = 28 + NSAttributedString(string: left, attributes: [.font: font]).size().width + 30
 			+ NSAttributedString(string: right, attributes: [.font: font]).size().width + 14
-		super.init(frame: NSRect(x: 0, y: 0, width: w, height: 22))
+		super.init(frame: NSRect(x: 0, y: 0, width: w, height: MenuRowStyle.height))
 		autoresizingMask = [.width]
 	}
 	required init?(coder: NSCoder) { fatalError() }
@@ -263,13 +273,10 @@ final class MenuLineView: NSView {
 		DispatchQueue.main.async(execute: action)
 	}
 	override func draw(_ dirtyRect: NSRect) {
-		if hover {
-			NSColor.labelColor.withAlphaComponent(0.1).setFill()
-			NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 6, yRadius: 6).fill()
-		}
+		if hover { MenuRowStyle.drawHighlight(bounds) }
 		let font = NSFont.menuFont(ofSize: 0)
 		let y = (bounds.height - font.boundingRectForFont.height) / 2 + 1
-		let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+		let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: hover ? NSColor.selectedMenuItemTextColor : NSColor.labelColor]
 		NSAttributedString(string: left, attributes: attrs).draw(at: NSPoint(x: 28, y: y))
 		let r = NSAttributedString(string: right, attributes: attrs)
 		r.draw(at: NSPoint(x: bounds.width - 14 - r.size().width, y: y))
@@ -286,7 +293,7 @@ final class BlockToggleRow: NSView {
 	private var hover = false
 
 	init() {
-		super.init(frame: NSRect(x: 0, y: 0, width: 300, height: 22))
+		super.init(frame: NSRect(x: 0, y: 0, width: 300, height: MenuRowStyle.height))
 		autoresizingMask = [.width]
 	}
 	required init?(coder: NSCoder) { fatalError() }
@@ -309,18 +316,16 @@ final class BlockToggleRow: NSView {
 	override func mouseUp(with event: NSEvent) { onToggle() }
 
 	override func draw(_ dirtyRect: NSRect) {
-		if hover {
-			NSColor.labelColor.withAlphaComponent(0.1).setFill()
-			NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 6, yRadius: 6).fill()
-		}
+		if hover { MenuRowStyle.drawHighlight(bounds) }
 		let font = NSFont.menuFont(ofSize: 0)
 		let y = (bounds.height - font.boundingRectForFont.height) / 2 + 1
+		let fg = hover ? NSColor.selectedMenuItemTextColor : NSColor.labelColor
 		if isOn {
-			NSAttributedString(string: "✓", attributes: [.font: font, .foregroundColor: NSColor.labelColor]).draw(at: NSPoint(x: 11, y: y))
+			NSAttributedString(string: "✓", attributes: [.font: font, .foregroundColor: fg]).draw(at: NSPoint(x: 11, y: y))
 		}
-		NSAttributedString(string: "차단", attributes: [.font: font, .foregroundColor: NSColor.labelColor]).draw(at: NSPoint(x: 28, y: y))
+		NSAttributedString(string: "차단", attributes: [.font: font, .foregroundColor: fg]).draw(at: NSPoint(x: 28, y: y))
 		// 오른쪽: ● 상태
-		let text = NSAttributedString(string: status, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+		let text = NSAttributedString(string: status, attributes: [.font: font, .foregroundColor: hover ? NSColor.selectedMenuItemTextColor.withAlphaComponent(0.8) : NSColor.secondaryLabelColor])
 		let w = text.size().width
 		let right = bounds.width - 14
 		text.draw(at: NSPoint(x: right - w, y: y))
@@ -332,6 +337,6 @@ final class BlockToggleRow: NSView {
 	override var intrinsicContentSize: NSSize {
 		let font = NSFont.menuFont(ofSize: 0)
 		let w = NSAttributedString(string: status, attributes: [.font: font]).size().width
-		return NSSize(width: 28 + 40 + 30 + w + 14, height: 22)
+		return NSSize(width: 28 + 40 + 30 + w + 14, height: MenuRowStyle.height)
 	}
 }
