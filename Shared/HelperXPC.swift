@@ -7,7 +7,7 @@ enum HelperXPC {
 	static let machServiceName = "com.moimz.iGate.helper"
 	static let plistName = "com.moimz.iGate.helper.plist"
 	/// 앱이 기대하는 도우미 약속 판. 약속을 바꾸면 올린다 → 앱이 옛 도우미를 보면 다시 띄우게 한다.
-	static let protocolVersion = 3
+	static let protocolVersion = 4
 
 	/// 우리 팀(XSDBV8D2XL)이 서명한 상대만 받는다. 도우미는 앱만, 앱은 도우미만 상대한다. (iNAS 와 같은 모양)
 	static let appRequirement = requirement("com.moimz.iGate")
@@ -27,8 +27,8 @@ enum HelperXPC {
 	func apply(_ config: Data, reply: @escaping (String?) -> Void)
 	/// 지금 상태 (HelperStatus JSON)
 	func status(reply: @escaping (Data) -> Void)
-	/// 막은 기록을 비운다
-	func clearBlocked(reply: @escaping () -> Void)
+	/// 차단 기록을 지운다. before 시각(1970 기준 초)보다 마지막 차단이 앞선 IP 만 지운다 (0 = 모두)
+	func clearBlocked(before: Double, reply: @escaping () -> Void)
 }
 
 /// 앱이 도우미에 넘기는 설정. 도우미가 /Library/Application Support/iGate/config.json 에 저장해 재시동 때 다시 올린다.

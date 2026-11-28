@@ -114,7 +114,12 @@ final class Gate {
 		return s
 	}
 
-	func clearBlocked() { blocked = [:]; blockedDirty = true; saveBlocked() }
+	func clearBlocked(before: Date?) {
+		if let before { blocked = blocked.filter { $0.value.last >= before } } else { blocked = [:] }
+		blockedDirty = true
+		saveBlocked()
+		log("차단 기록 지움: \(before.map { "\($0) 이전" } ?? "모두") → \(blocked.count)개 남음")
+	}
 
 	private var blockedDirty = false
 	private var lastBlockedSave = Date()
@@ -334,8 +339,8 @@ final class Export: NSObject, IGateHelperProtocol {
 	func status(reply: @escaping (Data) -> Void) {
 		DispatchQueue.main.async { reply(Gate.shared.status().json()) }
 	}
-	func clearBlocked(reply: @escaping () -> Void) {
-		DispatchQueue.main.async { Gate.shared.clearBlocked(); reply() }
+	func clearBlocked(before: Double, reply: @escaping () -> Void) {
+		DispatchQueue.main.async { Gate.shared.clearBlocked(before: before > 0 ? Date(timeIntervalSince1970: before) : nil); reply() }
 	}
 }
 

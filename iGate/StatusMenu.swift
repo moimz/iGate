@@ -60,14 +60,27 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		case .on: return "차단 중"
 		case .off: return "꺼짐"
 		case .paused:
-			guard let until = GateModel.shared.pausedUntil, until != .distantFuture else { return "잠깐 꺼짐" }
-			return "잠깐 꺼짐 · \(until.formatted(date: .omitted, time: .shortened)) 까지"
+			guard let until = GateModel.shared.pausedUntil, until != .distantFuture else { return "일시정지" }
+			return "일시정지 · \(until.formatted(date: .omitted, time: .shortened)) 까지"
 		case .needsHelper: return "관리자 에이전트 설치 필요"
 		case .error: return "규칙을 걸지 못함"
 		}
 	}
 
+	static func stateColor(_ s: GateModel.State) -> NSColor {
+		switch s {
+		case .on: .systemGreen
+		case .off: .systemGray
+		case .paused: .systemOrange
+		case .needsHelper, .error: .systemRed
+		}
+	}
+
 	// MARK: 메뉴
+	// 차단 줄 · 차단 일시정지 / 공인 IP / 최근 차단한 IP / 설정 · 종료 (사용자 2026-11-29)
+
+	private weak var toggleRow: BlockToggleRow?
+	private weak var pauseItem: NSMenuItem?
 
 	func menuNeedsUpdate(_ menu: NSMenu) {
 		let m = GateModel.shared
@@ -75,17 +88,19 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		refreshAll()   // 다음에 열 때 최신이 되게
 		menu.removeAllItems()
 
-		// 상태 줄
-		let state = m.state
-		let dot: NSColor = switch state {
-		case .on: .systemGreen
-		case .off: .systemGray
-		case .paused: .systemOrange
-		case .needsHelper, .error: .systemRed
-		}
-		var status = Self.stateText(state)
-		if state == .on || state == .needsHelper || state == .error { status += " · 허용 \(m.activeAllowCount)곳 · 오늘 차단 \(m.blockedToday.formatted())" }
-		menu.addItem(info(status, dot: dot))
+		// ✓ 차단 ……… ● 차단 중 (오늘 차단 100개). 눌러도 메뉴가 안 닫혀 켜지고 꺼지는 걸 바로 본다 → 직접 그린 줄(view)
+		let row = BlockToggleRow()
+		row.onToggle = { [weak self] in self?.toggleEnabled() }
+		let rowItem = NSMenuItem()
+		rowItem.view = row
+		menu.addItem(rowItem)
+		toggleRow = row
+		let pause = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+		menu.addItem(pause)
+		pauseItem = pause
+		updateToggleRow()
+		menu.addItem(.separator())
+
 		let ip = NSMenuItem(title: "공인 IP: \(m.externalIP ?? "확인 중…")", action: #selector(copyIP), keyEquivalent: "")
 		ip.target = self
 		ip.toolTip = "눌러서 복사"
@@ -93,35 +108,20 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		menu.addItem(ip)
 		menu.addItem(.separator())
 
-		// 켜기 · 잠깐 끄기
-		let toggle = NSMenuItem(title: "차단", action: #selector(toggleEnabled), keyEquivalent: "")
-		toggle.target = self
-		toggle.state = m.enabled ? .on : .off
-		menu.addItem(toggle)
-		if state == .paused {
-			menu.addItem(action("지금 다시 켜기", #selector(resume)))
-		} else if m.enabled {
-			let pause = NSMenuItem(title: "잠깐 끄기", action: nil, keyEquivalent: "")
-			let sub = NSMenu()
-			for (title, minutes) in [("30분", 30), ("1시간", 60), ("다시 켤 때까지", -1)] {
-				let it = action(title, #selector(pauseFor(_:)))
-				it.tag = minutes
-				sub.addItem(it)
-			}
-			pause.submenu = sub
-			menu.addItem(pause)
-		}
-		menu.addItem(.separator())
-
-		// 최근 막은 IP
+		// 최근 차단한 IP: [국기] IP ……… 5회 (횟수 오른쪽 정렬)
 		menu.addItem(NSMenuItem.sectionHeader(title: "최근 차단한 IP"))
 		let recent = m.blocked.sorted { $0.last > $1.last }.prefix(5)
 		if recent.isEmpty {
 			menu.addItem(info(m.helperInstalled ? "없음" : "관리자 에이전트가 없어 아직 기록이 없습니다", dim: true))
 		} else {
+			let font = NSFont.menuFont(ofSize: 0)
+			let para = NSMutableParagraphStyle()
+			para.tabStops = [NSTextTab(textAlignment: .right, location: 240)]
 			for b in recent {
 				let flag = GeoIP.shared.flag(b.address)
-				let it = action("\(flag.isEmpty ? "" : flag + " ")\(b.address)  ·  \(b.count.formatted())번", #selector(allowBlocked(_:)))
+				let it = action("", #selector(allowBlocked(_:)))
+				it.attributedTitle = NSAttributedString(string: "\(flag.isEmpty ? "" : flag + " ")\(b.address)\t\(b.count.formatted())회",
+				                                        attributes: [.font: font, .paragraphStyle: para])
 				it.representedObject = b.address
 				it.toolTip = "눌러서 허용 목록에 넣기"
 				menu.addItem(it)
@@ -136,6 +136,33 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		quit.toolTip = "끄면 차단도 멈춥니다"
 		quit.keyEquivalent = "q"
 		menu.addItem(quit)
+	}
+
+	/// 차단 줄 오른쪽 상태와 그 아래 "차단 일시정지" 줄을 지금 상태로 (메뉴가 열린 채로도)
+	private func updateToggleRow() {
+		let m = GateModel.shared
+		let state = m.state
+		var text = Self.stateText(state)
+		if state == .on { text += " (오늘 차단 \(m.blockedToday.formatted())개)" }
+		toggleRow?.set(on: m.enabled, status: text, color: Self.stateColor(state))
+		guard let pause = pauseItem else { return }
+		pause.isHidden = !m.enabled
+		if state == .paused {
+			pause.title = "일시정지 풀기"
+			pause.action = #selector(resume)
+			pause.target = self
+			pause.submenu = nil
+		} else {
+			pause.title = "차단 일시정지"
+			pause.action = nil
+			let sub = NSMenu()
+			for (title, minutes) in [("30분", 30), ("1시간", 60), ("다시 켤 때까지", -1)] {
+				let it = action(title, #selector(pauseFor(_:)))
+				it.tag = minutes
+				sub.addItem(it)
+			}
+			pause.submenu = sub
+		}
 	}
 
 	private func action(_ title: String, _ sel: Selector) -> NSMenuItem {
@@ -178,11 +205,18 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		NSPasteboard.general.clearContents()
 		NSPasteboard.general.setString(ip, forType: .string)
 	}
-	@objc private func toggleEnabled() {
+	private func toggleEnabled() {
 		let m = GateModel.shared
 		m.enabled.toggle()
 		if !m.enabled { m.resume() }
 		refreshIcon()
+		updateToggleRow()
+		// 에이전트가 규칙을 걸고 나면(비동기) 상태 글이 바뀐다 → 열린 메뉴에서도 몇 번 다시 그린다
+		for t in [0.4, 1.2, 2.5] {
+			DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+				MainActor.assumeIsolated { StatusMenu.shared.refreshIcon(); StatusMenu.shared.updateToggleRow() }
+			}
+		}
 	}
 	@objc private func pauseFor(_ sender: NSMenuItem) {
 		GateModel.shared.pause(minutes: sender.tag > 0 ? sender.tag : nil)
@@ -198,4 +232,65 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 	}
 	@objc private func openSettings() { AppDelegate.openSettings() }
 	@objc private func quit() { NSApp.terminate(nil) }
+}
+
+
+/// 메뉴 맨 위 "✓ 차단 ……… ● 차단 중 (오늘 차단 100개)". NSMenuItem.view 라 눌러도 메뉴가 닫히지 않는다.
+/// 마우스를 올리면 둥근 강조(labelColor 10%, 반지름 6 — Ai.md 12번 MenuRowView 와 같게)
+final class BlockToggleRow: NSView {
+	var onToggle: () -> Void = {}
+	private var isOn = false
+	private var status = ""
+	private var color = NSColor.systemGray
+	private var hover = false
+
+	init() {
+		super.init(frame: NSRect(x: 0, y: 0, width: 300, height: 22))
+		autoresizingMask = [.width]
+	}
+	required init?(coder: NSCoder) { fatalError() }
+
+	func set(on: Bool, status: String, color: NSColor) {
+		isOn = on; self.status = status; self.color = color
+		// 메뉴는 view 줄의 frame 폭을 보고 메뉴 폭을 정한다 (intrinsicContentSize 는 안 봄)
+		let need = intrinsicContentSize.width
+		if frame.width < need { setFrameSize(NSSize(width: need, height: frame.height)) }
+		needsDisplay = true
+	}
+
+	override func updateTrackingAreas() {
+		super.updateTrackingAreas()
+		trackingAreas.forEach(removeTrackingArea)
+		addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+	}
+	override func mouseEntered(with event: NSEvent) { hover = true; needsDisplay = true }
+	override func mouseExited(with event: NSEvent) { hover = false; needsDisplay = true }
+	override func mouseUp(with event: NSEvent) { onToggle() }
+
+	override func draw(_ dirtyRect: NSRect) {
+		if hover {
+			NSColor.labelColor.withAlphaComponent(0.1).setFill()
+			NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 6, yRadius: 6).fill()
+		}
+		let font = NSFont.menuFont(ofSize: 0)
+		let y = (bounds.height - font.boundingRectForFont.height) / 2 + 1
+		if isOn {
+			NSAttributedString(string: "✓", attributes: [.font: font, .foregroundColor: NSColor.labelColor]).draw(at: NSPoint(x: 11, y: y))
+		}
+		NSAttributedString(string: "차단", attributes: [.font: font, .foregroundColor: NSColor.labelColor]).draw(at: NSPoint(x: 28, y: y))
+		// 오른쪽: ● 상태
+		let text = NSAttributedString(string: status, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+		let w = text.size().width
+		let right = bounds.width - 14
+		text.draw(at: NSPoint(x: right - w, y: y))
+		color.setFill()
+		NSBezierPath(ovalIn: NSRect(x: right - w - 14, y: bounds.midY - 4, width: 8, height: 8)).fill()
+	}
+
+	/// 메뉴 폭을 정할 때 이 줄이 필요한 폭
+	override var intrinsicContentSize: NSSize {
+		let font = NSFont.menuFont(ofSize: 0)
+		let w = NSAttributedString(string: status, attributes: [.font: font]).size().width
+		return NSSize(width: 28 + 40 + 30 + w + 14, height: 22)
+	}
 }

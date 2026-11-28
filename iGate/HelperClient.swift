@@ -79,10 +79,11 @@ final class HelperClient {
 		}
 	}
 
-	func clearBlocked() async {
+	/// before 보다 마지막 차단이 앞선 기록을 지운다 (nil = 모두)
+	func clearBlocked(before: Date?) async {
 		await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
 			let once = Once<Void>(cont)
-			proxy { _ in once.resume(()) }?.clearBlocked { once.resume(()) }
+			proxy { _ in once.resume(()) }?.clearBlocked(before: before?.timeIntervalSince1970 ?? 0) { once.resume(()) }
 		}
 	}
 }

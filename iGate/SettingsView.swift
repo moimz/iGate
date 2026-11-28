@@ -263,7 +263,19 @@ struct BlockLogPage: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			Text(summary).foregroundStyle(.secondary).padding(12)
+			HStack {
+				Text(summary).foregroundStyle(.secondary)
+				Spacer()
+				// 기록은 계속 쌓인다 → 지우기: 모두 · 하루치만 남기기 · 한 달치만 남기기 (사용자 2026-11-29)
+				Menu("기록 지우기…") {
+					Button("모두 지우기") { clear(nil) }
+					Button("하루 지난 기록 지우기") { clear(Date().addingTimeInterval(-24 * 3600)) }
+					Button("한 달 지난 기록 지우기") { clear(Calendar.current.date(byAdding: .month, value: -1, to: Date())) }
+				}
+				.fixedSize()
+				.disabled(model.blocked.isEmpty)
+			}
+			.padding(12)
 			Table(model.blocked.sorted { $0.last > $1.last }) {
 				TableColumn("IP") { b in IPLabel(address: b.address) }
 					.width(min: 150, ideal: 170)
@@ -287,6 +299,13 @@ struct BlockLogPage: View {
 						.foregroundStyle(.secondary)
 				}
 			}
+		}
+	}
+
+	private func clear(_ before: Date?) {
+		Task {
+			await HelperClient.shared.clearBlocked(before: before)
+			await model.refresh()
 		}
 	}
 
