@@ -117,18 +117,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		if recent.isEmpty {
 			menu.addItem(info(m.helperInstalled ? "없음" : "관리자 에이전트가 없어 아직 기록이 없습니다", dim: true))
 		} else {
-			let font = NSFont.menuFont(ofSize: 0)
-			let para = NSMutableParagraphStyle()
-			// 횟수 오른쪽 끝을 차단 줄 상태 글 끝(줄 폭 - 14)에 맞춘다. 글자는 28pt 에서 시작 (체크 칸)
-			let right = max(220, (toggleRow?.frame.width ?? 300) - 14 - 28)
-			para.tabStops = [NSTextTab(textAlignment: .right, location: right)]
 			for b in recent {
 				let flag = GeoIP.shared.flag(b.address)
-				let it = action("", #selector(allowBlocked(_:)))
-				it.attributedTitle = NSAttributedString(string: "\(flag.isEmpty ? "" : flag + " ")\(b.address)\t\(b.count.formatted())회",
-				                                        attributes: [.font: font, .paragraphStyle: para])
-				it.representedObject = b.address
-				it.toolTip = "눌러서 허용 목록에 넣기"
+				let ip = b.address
+				// 직접 그린 줄: 횟수를 메뉴 오른쪽 끝(차단 줄 상태 글과 같은 자리)에 붙인다. 탭 위치로는 메뉴 폭을 미리 몰라 안 맞았다
+				let row = MenuLineView(left: "\(flag.isEmpty ? "" : flag + " ")\(ip)", right: "\(b.count.formatted())회") {
+					SettingsRequest.addAllow(address: ip)
+				}
+				row.toolTip = "눌러서 허용 목록에 넣기"
+				let it = NSMenuItem()
+				it.view = row
 				menu.addItem(it)
 			}
 		}
@@ -239,6 +237,44 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 	@objc private func quit() { NSApp.terminate(nil) }
 }
 
+
+/// 메뉴 줄 하나를 직접 그린다: 왼쪽 글(28pt 에서, 체크 칸 오른쪽) · 오른쪽 글(끝에서 14pt). 누르면 메뉴를 닫고 동작
+final class MenuLineView: NSView {
+	private let left: String, right: String, action: () -> Void
+	private var hover = false
+	init(left: String, right: String, action: @escaping () -> Void) {
+		self.left = left; self.right = right; self.action = action
+		let font = NSFont.menuFont(ofSize: 0)
+		let w = 28 + NSAttributedString(string: left, attributes: [.font: font]).size().width + 30
+			+ NSAttributedString(string: right, attributes: [.font: font]).size().width + 14
+		super.init(frame: NSRect(x: 0, y: 0, width: w, height: 22))
+		autoresizingMask = [.width]
+	}
+	required init?(coder: NSCoder) { fatalError() }
+	override func updateTrackingAreas() {
+		super.updateTrackingAreas()
+		trackingAreas.forEach(removeTrackingArea)
+		addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+	}
+	override func mouseEntered(with event: NSEvent) { hover = true; needsDisplay = true }
+	override func mouseExited(with event: NSEvent) { hover = false; needsDisplay = true }
+	override func mouseUp(with event: NSEvent) {
+		enclosingMenuItem?.menu?.cancelTracking()
+		DispatchQueue.main.async(execute: action)
+	}
+	override func draw(_ dirtyRect: NSRect) {
+		if hover {
+			NSColor.labelColor.withAlphaComponent(0.1).setFill()
+			NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 6, yRadius: 6).fill()
+		}
+		let font = NSFont.menuFont(ofSize: 0)
+		let y = (bounds.height - font.boundingRectForFont.height) / 2 + 1
+		let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+		NSAttributedString(string: left, attributes: attrs).draw(at: NSPoint(x: 28, y: y))
+		let r = NSAttributedString(string: right, attributes: attrs)
+		r.draw(at: NSPoint(x: bounds.width - 14 - r.size().width, y: y))
+	}
+}
 
 /// 메뉴 맨 위 "✓ 차단 ……… ● 차단 중 (오늘 차단 100개)". NSMenuItem.view 라 눌러도 메뉴가 닫히지 않는다.
 /// 마우스를 올리면 둥근 강조(labelColor 10%, 반지름 6 — Ai.md 12번 MenuRowView 와 같게)
