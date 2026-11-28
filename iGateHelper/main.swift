@@ -146,7 +146,9 @@ final class Gate {
 		pass in quick proto tcp from <igate_lan> to any
 		pass in quick proto tcp from <igate_allow> to any
 		block drop in log quick proto tcp from any to any flags S/SA
+
 		"""
+		// ↑ 끝 빈 줄: pfctl 은 마지막 줄 끝에 줄바꿈이 없으면 그 줄을 syntax error 로 본다 (빌드 4 에서 겪음)
 	}
 
 	private func turnOn(_ allow: [String]) {
