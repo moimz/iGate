@@ -29,13 +29,25 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 	/// 켜짐(막는 중)만 또렷하게, 나머지는 흐리게. 상태 이름은 툴팁으로
 	func refreshIcon() {
 		guard let button = item?.button else { return }
-		let image = NSImage(systemSymbolName: "firewall", accessibilityDescription: "iGate")
-		image?.isTemplate = true
-		button.image = image
+		button.image = Self.icon
 		let state = GateModel.shared.state
 		button.appearsDisabled = state != .on
 		button.toolTip = "iGate — " + Self.stateText(state)
 	}
+
+	/// 15pt 로 iNAS 아이콘과 크기를 맞춘다(기본 크기는 옆 아이콘보다 작아 보였음, 사용자 2026-11-29).
+	/// 기호를 그대로 넘기지 않고 같은 크기 그림에 그려 넘긴다 — 기호 그림은 제 크기 밖으로 그려져 다른 모니터 메뉴 막대에서 잘린다(iNAS)
+	private static let icon: NSImage? = {
+		guard let base = NSImage(systemSymbolName: "firewall", accessibilityDescription: "iGate")?
+			.withSymbolConfiguration(.init(pointSize: 15, weight: .regular)) else { return nil }
+		let pad: CGFloat = 2
+		let image = NSImage(size: NSSize(width: base.size.width + pad, height: base.size.height + pad), flipped: false) { _ in
+			base.draw(in: NSRect(x: pad / 2, y: pad / 2, width: base.size.width, height: base.size.height))
+			return true
+		}
+		image.isTemplate = true
+		return image
+	}()
 
 	static func stateText(_ s: GateModel.State) -> String {
 		switch s {
