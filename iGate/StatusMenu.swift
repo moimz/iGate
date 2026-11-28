@@ -243,7 +243,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 enum MenuRowStyle {
 	static let height: CGFloat = 24
 	static func drawHighlight(_ bounds: NSRect) {
-		NSColor.selectedContentBackgroundColor.setFill()
+		// selectedContentBackgroundColor 는 시스템 메뉴 강조보다 어둡다(사용자 비교) → 강조 색 그대로
+		NSColor.controlAccentColor.setFill()
 		NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 0), xRadius: 6, yRadius: 6).fill()
 	}
 }
