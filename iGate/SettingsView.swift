@@ -267,10 +267,10 @@ struct BlockLogPage: View {
 			Table(model.blocked.sorted { $0.last > $1.last }) {
 				TableColumn("IP") { b in IPLabel(address: b.address) }
 					.width(min: 150, ideal: 170)
-				TableColumn("처음") { b in Text(b.first.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary) }
-					.width(min: 150, ideal: 170)
-				TableColumn("마지막") { b in Text(b.last.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary) }
-					.width(min: 150, ideal: 170)
+				TableColumn("처음") { b in Text(shortDate(b.first)).foregroundStyle(.secondary).monospacedDigit() }
+					.width(min: 110, ideal: 130)
+				TableColumn("마지막") { b in Text(shortDate(b.last)).foregroundStyle(.secondary).monospacedDigit() }
+					.width(min: 110, ideal: 130)
 				TableColumn("포트") { b in Text(b.portText).monospacedDigit().lineLimit(1) }
 					.width(min: 60, ideal: 100)
 				TableColumn("횟수") { b in Text(b.count.formatted()).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
@@ -288,6 +288,12 @@ struct BlockLogPage: View {
 				}
 			}
 		}
+	}
+
+	/// "11월 29일 07:16" (연도는 올해가 아닐 때만)
+	private func shortDate(_ d: Date) -> String {
+		let sameYear = Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year)
+		return d.formatted(.dateTime.month().day().hour(.twoDigits(amPM: .omitted)).minute().year(sameYear ? .omitted : .defaultDigits))
 	}
 
 	private var summary: String {
