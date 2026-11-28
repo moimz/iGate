@@ -115,7 +115,10 @@ final class Gate {
 	/// 앱을 새로 설치해도 launchd 는 떠 있는 도우미를 그대로 둔다 → 실행 파일이 바뀌면 스스로 끝내고 KeepAlive 로 새 파일로 뜬다
 	private let exeStamp = Gate.stamp()
 	private static func stamp() -> String {
-		let path = CommandLine.arguments[0]
+		// launchd 는 BundleProgram 을 상대 경로("Contents/MacOS/iGateHelper")로 넘겨 arguments[0] 로는 못 찾는다 → 커널에 실제 경로를 묻는다
+		var buf = [CChar](repeating: 0, count: 4096)
+		guard proc_pidpath(getpid(), &buf, UInt32(buf.count)) > 0 else { return "" }
+		let path = String(cString: buf)
 		guard let a = try? FileManager.default.attributesOfItem(atPath: path) else { return "" }
 		return "\(a[.systemFileNumber] ?? 0)-\(a[.modificationDate] ?? 0)"
 	}
