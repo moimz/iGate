@@ -66,13 +66,19 @@ final class Gate {
 		try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 		// 앞 실행이 남긴 tcpdump (도우미가 갑자기 죽었을 때)
 		run("/usr/bin/pkill", ["-9", "-f", "tcpdump -l -n -e --immediate-mode -i pflog0"])
-		// 앞 실행(재시동 전 · 도우미 재시작)의 토큰. 재시동 뒤면 이미 없어 오류가 나도 괜찮다
-		releaseToken()
-		pfctl("-a", anchor, "-F", "all")
+		// 앞 실행(업데이트로 다시 뜬 경우)이 남긴 토큰. 재시동 뒤면 이미 없어 반납이 실패해도 괜찮다
+		let oldToken = try? String(contentsOf: tokenURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+		try? FileManager.default.removeItem(at: tokenURL)
 		if let d = try? Data(contentsOf: configURL), let c = GateConfig.from(d) { config = c; configured = true }
 		_ = exeStamp
 		log("시작: \(exePath) 켜짐=\(config.enabled) 허용 \(config.allow.count)개")
-		sync()
+		if config.isActive() {
+			// 업데이트로 다시 떴으면 앞 규칙이 아직 걸려 있다. 새 토큰을 먼저 받고 규칙을 갈아 끼운 뒤(-f 는 앵커를 통째로 바꿈) 옛 토큰을 반납 → 틈이 없다
+			sync()
+		} else {
+			pfctl("-a", anchor, "-F", "all")
+		}
+		if let oldToken, !oldToken.isEmpty { pfctl("-X", oldToken) }
 		Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Gate.shared.tick() }
 	}
 
@@ -128,8 +134,9 @@ final class Gate {
 
 	private func tick() {
 		if stamp() != exeStamp {
-			log("실행 파일이 바뀜 — 다시 뜸")
-			turnOff()
+			// 규칙 · 토큰은 그대로 두고 끝낸다 → 새 도우미가 넘겨받는다 (빼고 끝내면 다시 뜰 때까지 몇 초 ~ 10초 열린다: 빌드 9 시험에서 12초)
+			log("실행 파일이 바뀜 — 규칙은 두고 다시 뜸")
+			stopTcpdump()
 			exit(0)
 		}
 		if let r = revertAt, r <= Date(), let p = previous {
