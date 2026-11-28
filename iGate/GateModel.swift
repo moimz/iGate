@@ -144,9 +144,19 @@ final class GateModel {
 
 	func add(name: String, address: String, hours: Int?) {
 		let host = Host.current().localizedName ?? "이 Mac"
-		allow.append(AllowEntry(name: name, address: address, expires: hours.map { Date().addingTimeInterval(TimeInterval($0 * 3600)) }, addedBy: host))
+		let e = AllowEntry(name: name, address: address, expires: hours.map { Date().addingTimeInterval(TimeInterval($0 * 3600)) }, addedBy: host)
+		allow.append(e)
+		CloudSync.shared.upload(e)
 	}
-	func remove(_ ids: Set<AllowEntry.ID>) { allow.removeAll { ids.contains($0.id) } }
+	func remove(_ ids: Set<AllowEntry.ID>) {
+		allow.removeAll { ids.contains($0.id) }
+		CloudSync.shared.delete(Array(ids))
+	}
+
+	/// iCloud 목록(모든 기기가 같이 쓰는 하나)을 받아 맞춘다 → 에이전트로 넘어간다
+	func setAllowFromCloud(_ list: [AllowEntry]) {
+		if list != allow { allow = list }
+	}
 
 	// MARK: 바깥 IP
 

@@ -108,6 +108,14 @@ struct GeneralPage: View {
 					.frame(maxWidth: .infinity, alignment: .trailing)
 				}
 				if let e = model.helperError ?? model.helper?.lastError { Text(e).foregroundStyle(.red) }
+				LabeledContent("iCloud") {
+					let c = CloudSync.shared
+					HStack(spacing: 6) {
+						Circle().fill(c.lastError == nil && c.lastSync != nil ? Color.green : (c.lastSync == nil && c.lastError == nil ? Color.gray : Color.red)).frame(width: 8, height: 8)
+						Text(c.lastError ?? c.lastSync.map { "동기화됨 · \($0.formatted(date: .omitted, time: .shortened))" } ?? "연결 중…")
+							.foregroundStyle(.secondary).lineLimit(1).fixedSize()
+					}
+				}
 			} header: { Text("에이전트") } footer: {
 				Text("Mac 의 기본 방화벽 설정을 제어하기 위해서 관리자 권한을 가진 에이전트가 필요합니다.\n설치 버튼을 눌러 관리자 에이전트를 설치하고, 처음 한 번 시스템 설정 › 일반 › 로그인 항목 및 확장 에서 iGate 를 허용하면 설치가 완료됩니다.")
 			}

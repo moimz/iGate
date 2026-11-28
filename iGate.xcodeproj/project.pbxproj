@@ -310,6 +310,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = iGate;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
+				CODE_SIGN_ENTITLEMENTS = Support/iGate.entitlements;
 				INFOPLIST_KEY_NSSupportsAutomaticTermination = NO;
 				INFOPLIST_KEY_NSSupportsSuddenTermination = NO;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
@@ -338,6 +339,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = iGate;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
+				CODE_SIGN_ENTITLEMENTS = Support/iGate.entitlements;
 				INFOPLIST_KEY_NSSupportsAutomaticTermination = NO;
 				INFOPLIST_KEY_NSSupportsSuddenTermination = NO;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";

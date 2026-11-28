@@ -2,7 +2,18 @@ import AppKit
 import SwiftUI
 
 /// iGate: 메뉴 막대 앱(Dock 아이콘 없음, LSUIElement) + 설정 창. 설정 창이 곧 메인 창이다.
+/// `--cloud-schema`: 창 없이 iCloud 개발 스키마만 만들고 끝낸다 (개발 서명 Debug 빌드로 한 번). 그 밖에는 앱
 @main
+enum Entry {
+	static func main() {
+		if CommandLine.arguments.contains(CloudSync.schemaArgument) {
+			CloudSync.runSchemaSeed()
+		} else {
+			IGateApp.main()
+		}
+	}
+}
+
 struct IGateApp: App {
 	@NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
@@ -22,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		MainActor.assumeIsolated {
 			GateModel.shared.launched()
 			GeoIP.shared.start()
+			CloudSync.shared.start()
 			StatusMenu.shared.install()
 			Task { await GateModel.shared.refreshExternalIP() }
 		}

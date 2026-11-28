@@ -18,6 +18,10 @@
   - **차단 기록**: IP 별 처음 · 마지막 · 포트 · 횟수. 오른쪽 클릭으로 허용 목록에 넣기. 기록 지우기…: 모두 · 하루 지난 것 · 한 달 지난 것
 - IP 옆 국기: 세계 5개 RIR(ARIN · RIPE NCC · APNIC · LACNIC · AFRINIC)이 공개하는 delegated-extended 자료(등록 나라)를 일주일에 한 번 받아 이 Mac 안에서 찾는다. IP 를 바깥에 묻지 않는다. 등록 나라라 실제 위치와 다를 수 있다.
 
+## iCloud
+
+허용 목록은 iCloud(CloudKit 개인 DB, `iCloud.com.moimz.iGate`)에 하나로 두고 같은 Apple ID 의 모든 Mac 이 같이 쓴다. 각 Mac 은 자기 상태(차단 상태 · 공인 IP · 오늘 차단 수)를 올리고, 아이폰 앱이 보내는 명령(차단 끄기 · 켜기 · 일시정지)을 30초 안에 받아 적용한다. 설정 › 일반 › 에이전트 칸에 동기화 상태.
+
 ## 요구 사항
 
 macOS 26 이상, Apple Silicon.
