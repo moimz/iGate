@@ -56,6 +56,11 @@ final class Gate {
 	private var appliedTable: [String]?
 	private var lastError: String?
 	private var configured = false
+	/// 지금 붙어 있는 앱 연결 수. **막기는 앱이 떠 있을 때만** (사용자 2026-11-29): 부팅 때 · 앱을 끄면 안 막는다.
+	/// 켤지 말지는 앱이 뜰 때 "앱 실행 시 자동으로 막기" 로 정해 넘긴다.
+	private var appConnections = 0
+	/// 도우미만 업데이트로 다시 떴을 때, 앱이 다시 붙을 때까지 앞 규칙을 이어서 쥐고 있는 시한
+	private var handoverUntil: Date?
 
 	private var tcpdump: Process?
 	private var blocked: [String: HelperStatus.Blocked] = [:]
@@ -72,8 +77,12 @@ final class Gate {
 		if let d = try? Data(contentsOf: configURL), let c = GateConfig.from(d) { config = c; configured = true }
 		_ = exeStamp
 		log("시작: \(exePath) 켜짐=\(config.enabled) 허용 \(config.allow.count)개")
-		if config.isActive() {
-			// 업데이트로 다시 떴으면 앞 규칙이 아직 걸려 있다. 새 토큰을 먼저 받고 규칙을 갈아 끼운 뒤(-f 는 앵커를 통째로 바꿈) 옛 토큰을 반납 → 틈이 없다
+		// 업데이트로 다시 떴으면 앞 규칙이 아직 걸려 있다(재시동 뒤면 pf 가 꺼져 있어 없다) → 앱이 다시 붙을 때까지 30초 이어서 쥔다.
+		// 새 토큰을 먼저 받고 규칙을 갈아 끼운 뒤(-f 는 앵커를 통째로 바꿈) 옛 토큰을 반납 → 틈이 없다
+		let rulesLeft = !pfctl("-a", anchor, "-s", "rules").1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+		if rulesLeft && config.isActive() {
+			handoverUntil = Date().addingTimeInterval(30)
+			log("앞 규칙 넘겨받음 — 앱을 30초 기다림")
 			sync()
 		} else {
 			pfctl("-a", anchor, "-F", "all")
@@ -117,6 +126,22 @@ final class Gate {
 
 	func clearBlocked() { blocked = [:] }
 
+	func appConnected() {
+		appConnections += 1
+		handoverUntil = nil
+		log("앱 붙음 (\(appConnections))")
+		sync()
+	}
+	func appDisconnected() {
+		appConnections = max(0, appConnections - 1)
+		log("앱 떨어짐 (\(appConnections))")
+		sync()
+	}
+	/// 지금 막아야 하는지: 설정이 켜짐이고, 앱이 붙어 있거나 넘겨받는 중
+	private var shouldBlock: Bool {
+		config.isActive() && (appConnections > 0 || (handoverUntil.map { $0 > Date() } ?? false))
+	}
+
 	// MARK: 적용
 
 	/// 앱을 새로 설치해도 launchd 는 떠 있는 도우미를 그대로 둔다 → 실행 파일이 바뀌면 스스로 끝내고 KeepAlive 로 새 파일로 뜬다.
@@ -157,7 +182,7 @@ final class Gate {
 
 	/// 지금 설정대로 pf 를 맞춘다 (잠깐 끄기 · 만료도 여기서 처리)
 	private func sync() {
-		if config.isActive() {
+		if shouldBlock {
 			turnOn(config.liveAddresses())
 		} else if appliedRules != nil {
 			turnOff()
@@ -320,7 +345,9 @@ final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
 		c.setCodeSigningRequirement(HelperXPC.appRequirement)
 		c.exportedInterface = HelperXPC.interface()
 		c.exportedObject = Export()
+		c.invalidationHandler = { DispatchQueue.main.async { Gate.shared.appDisconnected() } }
 		c.resume()
+		DispatchQueue.main.async { Gate.shared.appConnected() }
 		return true
 	}
 }

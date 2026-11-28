@@ -14,8 +14,9 @@ struct BlockedSource: Identifiable, Hashable {
 	var count: Int
 }
 
-/// 앱 전체 상태. 도우미가 있으면 도우미의 설정(config.json)이 기준이고, 앱은 바꿀 때 넘기고 15초마다 받아 맞춘다.
-/// 도우미가 없을 때는 이 맥 UserDefaults 에만 둔다(설치하면 처음 한 번 넘긴다).
+/// 앱 전체 상태. **앱이 기준**이다: 바꿀 때 도우미에 넘기고, 15초마다 받아 다르면 다시 넘긴다
+/// (도우미가 다시 떠 앱을 기다리는 경우 등). 단 도우미가 "유지" 없어 되돌렸을 때만 도우미 쪽을 받아들인다.
+/// 막기는 앱이 떠 있을 때만 된다(도우미가 앱 연결을 본다). 앱이 뜰 때 막기는 "앱 실행 시 자동으로 막기" 로 정한다 (사용자 2026-11-29).
 @MainActor @Observable
 final class GateModel {
 	static let shared = GateModel()
@@ -27,6 +28,8 @@ final class GateModel {
 	var allow: [AllowEntry] { didSet { changed(confirm: Set(allow.map(\.address)) != Set(oldValue.map(\.address)) && !Set(oldValue.map(\.address)).isSubset(of: Set(allow.map(\.address)))) } }
 	/// 적용 뒤 이 시간 안에 "유지" 가 없으면 되돌리기 (분, 0 = 안 함)
 	var revertMinutes: Int { didSet { save() } }
+	/// 앱이 뜰 때(로그인 · 직접 실행 모두) 막기를 켠다. 끄면 뜰 때 막기를 끈다 — 지난 막기 상태는 이어지지 않는다
+	var autoBlock: Bool { didSet { save() } }
 	var externalIP: String?
 	/// 메뉴 막대 "최근 막은 IP" 를 눌렀을 때: 허용 목록 탭이 이 주소로 추가 시트를 띄우고 비운다
 	var pendingAllowAddress: String?
@@ -78,6 +81,7 @@ final class GateModel {
 		enabled = defaults.object(forKey: "enabled") as? Bool ?? false
 		pausedUntil = defaults.object(forKey: "pausedUntil") as? Date
 		revertMinutes = defaults.object(forKey: "revertMinutes") as? Int ?? 5
+		autoBlock = defaults.object(forKey: "autoBlock") as? Bool ?? true
 		allow = defaults.data(forKey: "allow").flatMap { [AllowEntry].from($0) } ?? []
 		loading = false
 	}
@@ -87,6 +91,7 @@ final class GateModel {
 		defaults.set(enabled, forKey: "enabled")
 		defaults.set(pausedUntil, forKey: "pausedUntil")
 		defaults.set(revertMinutes, forKey: "revertMinutes")
+		defaults.set(autoBlock, forKey: "autoBlock")
 		defaults.set(allow.json(), forKey: "allow")
 	}
 
@@ -111,21 +116,34 @@ final class GateModel {
 		}
 	}
 
-	/// 도우미 상태를 받아 온다. 도우미 설정이 다르면(되돌림 · 만료 등) 그쪽에 맞춘다
+	/// 앱이 뜰 때 한 번: 막기를 "앱 실행 시 자동으로 막기" 대로 정하고(잠깐 끄기는 풂) 유지 확인 없이 넘긴다
+	func launched() {
+		registration = HelperClient.shared.registration
+		adopting = true
+		enabled = autoBlock
+		pausedUntil = nil
+		adopting = false
+		save()
+		push(confirm: false)
+	}
+
+	/// 도우미 상태를 받아 온다. 설정이 다르면 앱 것을 다시 넘긴다 — 도우미가 "유지" 없어 되돌린 경우만 그쪽을 받아들인다
 	func refresh() async {
 		registration = HelperClient.shared.registration
 		let s = await HelperClient.shared.status()
 		helper = s
 		guard let s, !pushing else { return }
-		if !s.configured {
-			push(confirm: config.isActive())   // 처음 설치: 이 맥에 있던 설정을 넘긴다 (막기가 켜져 있었으면 유지 확인)
-		} else if s.config != config {
-			adopting = true
-			enabled = s.config.enabled
-			pausedUntil = s.config.pausedUntil
-			allow = s.config.allow
-			adopting = false
-			save()
+		if s.config != config {
+			if beforeChange != nil && s.revertAt == nil {
+				adopting = true
+				enabled = s.config.enabled
+				pausedUntil = s.config.pausedUntil
+				allow = s.config.allow
+				adopting = false
+				save()
+			} else {
+				push(confirm: false)
+			}
 		}
 		if s.revertAt == nil { beforeChange = nil }
 	}

@@ -55,6 +55,15 @@ struct GeneralPage: View {
 				}
 			}
 			Section {
+				Toggle("로그인 시 실행", isOn: $loginOn)
+					.onChange(of: loginOn) { _, on in
+						do { try LoginItem.set(on); loginError = nil } catch {
+							loginError = error.localizedDescription
+							loginOn = LoginItem.isOn
+						}
+					}
+				if let loginError { Text(loginError).foregroundStyle(.red) }
+				Toggle("앱 실행 시 자동으로 막기", isOn: $model.autoBlock)
 				Toggle("막기", isOn: $model.enabled)
 				LabeledContent("상태") {
 					HStack(spacing: 6) {
@@ -66,7 +75,7 @@ struct GeneralPage: View {
 					Text(model.externalIP ?? "확인 중…").foregroundStyle(.secondary).textSelection(.enabled)
 				}
 			} header: { Text("방화벽") } footer: {
-				Text("허용 목록과 LAN 에서 오는 연결만 들여보내고, 나머지 새로 들어오는 연결은 모두 버립니다. 이 Mac 에서 나가는 연결과 그 응답은 막지 않습니다.")
+				Text("막기는 iGate 가 떠 있을 때만 됩니다. 로그인 시 실행을 끄면 메뉴 막대에 안 보이고 막지도 않습니다. iGate 가 뜰 때(로그인 · 직접 실행) 막기는 \"앱 실행 시 자동으로 막기\" 대로 켜지거나 꺼집니다.\n막는 동안 허용 목록과 LAN 에서 오는 연결만 들여보내고, 나머지 새로 들어오는 연결은 모두 버립니다. 이 Mac 에서 나가는 연결과 그 응답은 막지 않습니다.")
 			}
 
 			Section {
@@ -101,14 +110,6 @@ struct GeneralPage: View {
 			}
 
 			Section {
-				Toggle("로그인할 때 실행", isOn: $loginOn)
-					.onChange(of: loginOn) { _, on in
-						do { try LoginItem.set(on); loginError = nil } catch {
-							loginError = error.localizedDescription
-							loginOn = LoginItem.isOn
-						}
-					}
-				if let loginError { Text(loginError).foregroundStyle(.red) }
 				LabeledContent("버전") { Text(AppVersion.text).foregroundStyle(.secondary).textSelection(.enabled) }
 			} header: { Text("앱") }
 		}
@@ -122,12 +123,9 @@ struct GeneralPage: View {
 
 	private var helperText: String {
 		switch model.registration {
-		case .enabled:
-			guard let h = model.helper else { return "연결 안 됨" }
-			return h.active ? "켜짐 · 막는 중" : "켜짐"
-		case .requiresApproval: return "허용 필요"
-		case .notFound: return "앱 안에 없음"
-		default: return "설치 안 됨"
+		// 시스템 설정 › 로그인 항목 및 확장 에서 허용됐는지만 (사용자 2026-11-29)
+		case .enabled: return "켜짐"
+		default: return "꺼짐"
 		}
 	}
 

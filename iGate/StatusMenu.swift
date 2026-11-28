@@ -140,6 +140,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		settings.keyEquivalent = ","
 		menu.addItem(settings)
 		let quit = action("iGate 종료", #selector(quit))
+		quit.toolTip = "끄면 막기도 멈춥니다"
 		quit.keyEquivalent = "q"
 		menu.addItem(quit)
 	}

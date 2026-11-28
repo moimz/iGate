@@ -49,6 +49,10 @@ final class HelperClient {
 			let c = NSXPCConnection(machServiceName: HelperXPC.machServiceName, options: .privileged)
 			c.setCodeSigningRequirement(HelperXPC.helperRequirement)
 			c.remoteObjectInterface = HelperXPC.interface()
+			// 도우미가 다시 떴다(업데이트 등): 바로 다시 붙어야 도우미가 앱을 보고 계속 막는다
+			c.interruptionHandler = {
+				DispatchQueue.main.async { MainActor.assumeIsolated { StatusMenu.shared.refreshAll() } }
+			}
 			c.invalidationHandler = {
 				DispatchQueue.main.async { MainActor.assumeIsolated { HelperClient.shared.connection = nil } }
 			}

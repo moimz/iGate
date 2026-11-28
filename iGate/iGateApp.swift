@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		ProcessInfo.processInfo.disableAutomaticTermination("메뉴 막대에 늘 떠 있음")
 		ProcessInfo.processInfo.disableSuddenTermination()
 		MainActor.assumeIsolated {
+			GateModel.shared.launched()
 			StatusMenu.shared.install()
 			Task { await GateModel.shared.refreshExternalIP() }
 		}
