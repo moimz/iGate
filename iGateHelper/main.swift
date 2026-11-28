@@ -72,6 +72,9 @@ final class Gate {
 		try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 		// 앞 실행이 남긴 tcpdump (도우미가 갑자기 죽었을 때)
 		run("/usr/bin/pkill", ["-9", "-f", "tcpdump -l -n -e --immediate-mode -i pflog0"])
+		// pflog0 은 뜰 때 한 번만 만들고 지우지 않는다: 인터페이스가 생기거나 없어지면 macOS 네트워크 프레임워크(URLSession 등)가
+		// "네트워크가 바뀌었다" 며 열린 연결을 끊는다 — 맥북 1.0 에서 차단을 켜는 순간 나라 자료 받기가 -1005 로 끊겼다
+		run("/sbin/ifconfig", ["pflog0", "create"])
 		// 앞 실행(업데이트로 다시 뜬 경우)이 남긴 토큰. 재시동 뒤면 이미 없어 반납이 실패해도 괜찮다
 		let oldToken = try? String(contentsOf: tokenURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
 		try? FileManager.default.removeItem(at: tokenURL)
@@ -223,7 +226,6 @@ final class Gate {
 				log(lastError!)
 				return
 			}
-			run("/sbin/ifconfig", ["pflog0", "create"])
 		}
 		let r = rules()
 		if r != appliedRules {
@@ -266,7 +268,6 @@ final class Gate {
 		stopTcpdump()
 		pfctl("-a", anchor, "-F", "all")
 		releaseToken()
-		run("/sbin/ifconfig", ["pflog0", "destroy"])
 		appliedRules = nil
 		appliedTable = nil
 		appliedNets = nil

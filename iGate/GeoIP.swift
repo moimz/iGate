@@ -56,14 +56,20 @@ final class GeoIP {
 		guard !updating else { return }
 		updating = true
 		Task.detached(priority: .utility) {
-			let result = await Self.build()
+			let (table, failed, error) = await Self.build()
 			await MainActor.run {
 				self.updating = false
-				switch result {
-				case .success(let t):
-					self.v4 = t.0; self.v6 = t.1; self.updated = Date(); self.lastError = nil
-				case .failure(let e):
-					self.lastError = e.localizedDescription
+				if let table {
+					self.v4 = table.0; self.v6 = table.1
+				}
+				if failed == 0 {
+					self.updated = Date(); self.lastError = nil
+				} else {
+					// 하나라도 못 받았으면(받은 것만으로는 만들어 둠) 잠시 뒤 다시 받는다 — 맥북 1.0 에서 하나가 끊기자
+					// 자료를 아예 안 만들고 다시 받지도 않아 국기가 안 나왔다
+					self.lastError = error
+					let wait: TimeInterval = table == nil ? 300 : 600
+					DispatchQueue.main.asyncAfter(deadline: .now() + wait) { MainActor.assumeIsolated { GeoIP.shared.refresh() } }
 				}
 			}
 		}
@@ -113,31 +119,39 @@ final class GeoIP {
 
 	// MARK: 받기 · 만들기
 
-	nonisolated private static func build() async -> Result<([V4], [V6]), Error> {
-		do {
-			let texts = try await withThrowingTaskGroup(of: Data.self) { g in
-				for s in sources {
-					g.addTask {
-						var req = URLRequest(url: URL(string: s)!)
-						req.timeoutInterval = 120
-						let (d, r) = try await URLSession.shared.data(for: req)
-						guard (r as? HTTPURLResponse)?.statusCode == 200, d.count > 100_000 else { throw URLError(.badServerResponse) }
-						return d
+	/// 다섯 곳을 따로 받아(곳마다 세 번까지) 받은 것만으로 표를 만든다. (표, 못 받은 곳 수, 오류)
+	nonisolated private static func build() async -> (([V4], [V6])?, Int, String?) {
+		let results = await withTaskGroup(of: (Data?, String?).self) { g in
+			for s in sources {
+				g.addTask {
+					var last: String?
+					for attempt in 0..<3 {
+						if attempt > 0 { try? await Task.sleep(for: .seconds(5 * attempt)) }
+						do {
+							var req = URLRequest(url: URL(string: s)!)
+							req.timeoutInterval = 120
+							let (d, r) = try await URLSession.shared.data(for: req)
+							guard (r as? HTTPURLResponse)?.statusCode == 200, d.count > 100_000 else { throw URLError(.badServerResponse) }
+							return (d, nil)
+						} catch { last = "\(URL(string: s)?.host ?? s): \(error.localizedDescription)" }
 					}
+					return (nil, last)
 				}
-				var all: [Data] = []
-				for try await d in g { all.append(d) }
-				return all
 			}
-			var v4: [V4] = [], v6: [V6] = []
-			for d in texts { parse(d, &v4, &v6) }
-			v4.sort { $0.start < $1.start }
-			v6.sort { $0.start < $1.start }
-			save(v4, v6)
-			return .success((v4, v6))
-		} catch {
-			return .failure(error)
+			var all: [(Data?, String?)] = []
+			for await r in g { all.append(r) }
+			return all
 		}
+		let got = results.compactMap(\.0)
+		let failed = results.count - got.count
+		let error = results.compactMap(\.1).first
+		guard !got.isEmpty else { return (nil, failed, error) }
+		var v4: [V4] = [], v6: [V6] = []
+		for d in got { parse(d, &v4, &v6) }
+		v4.sort { $0.start < $1.start }
+		v6.sort { $0.start < $1.start }
+		save(v4, v6, complete: failed == 0)
+		return ((v4, v6), failed, error)
 	}
 
 	/// 한 줄: registry|cc|type|start|value|date|status[|id]
@@ -167,10 +181,11 @@ final class GeoIP {
 	}
 
 	// 저장 형식: "IGG1" · 만든 시각(Double) · v4 개수 · v6 개수(UInt32) · v4 (4+4+2) · v6 (8+8+2), 리틀 엔디언
-	nonisolated private static func save(_ v4: [V4], _ v6: [V6]) {
+	/// complete 가 아니면(일부만 받음) 만든 시각을 0 으로 적어 다음에 켤 때 다시 받게 한다
+	nonisolated private static func save(_ v4: [V4], _ v6: [V6], complete: Bool) {
 		var d = Data("IGG1".utf8)
 		func put<T: FixedWidthInteger>(_ x: T) { withUnsafeBytes(of: x.littleEndian) { d.append(contentsOf: $0) } }
-		withUnsafeBytes(of: Date().timeIntervalSince1970.bitPattern.littleEndian) { d.append(contentsOf: $0) }
+		withUnsafeBytes(of: (complete ? Date().timeIntervalSince1970 : 0).bitPattern.littleEndian) { d.append(contentsOf: $0) }
 		put(UInt32(v4.count)); put(UInt32(v6.count))
 		for r in v4 { put(r.start); put(r.end); put(r.cc) }
 		for r in v6 { put(r.start); put(r.end); put(r.cc) }
