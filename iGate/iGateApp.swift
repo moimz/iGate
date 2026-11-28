@@ -16,6 +16,9 @@ struct IGateApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
 	func applicationDidFinishLaunching(_ notification: Notification) {
+		// 메뉴 막대 앱은 창이 없어 macOS 가 "놀고 있다" 며 끌 수 있다(Automatic Termination) → 끄지 못하게
+		ProcessInfo.processInfo.disableAutomaticTermination("메뉴 막대에 늘 떠 있음")
+		ProcessInfo.processInfo.disableSuddenTermination()
 		MainActor.assumeIsolated {
 			StatusMenu.shared.install()
 			Task { await GateModel.shared.refreshExternalIP() }
