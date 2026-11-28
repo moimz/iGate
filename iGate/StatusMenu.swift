@@ -35,11 +35,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		button.toolTip = "iGate — " + Self.stateText(state)
 	}
 
-	/// 15pt 로 iNAS 아이콘과 크기를 맞춘다(기본 크기는 옆 아이콘보다 작아 보였음, 사용자 2026-11-29).
+	/// 17pt: 높이 20 으로 iNAS 아이콘(15pt, 20×20)과 맞춘다. 같은 15pt 로는 방패가 17×18 이라 작아 보였다(사용자 2026-11-29).
 	/// 기호를 그대로 넘기지 않고 같은 크기 그림에 그려 넘긴다 — 기호 그림은 제 크기 밖으로 그려져 다른 모니터 메뉴 막대에서 잘린다(iNAS)
 	private static let icon: NSImage? = {
 		guard let base = NSImage(systemSymbolName: "firewall", accessibilityDescription: "iGate")?
-			.withSymbolConfiguration(.init(pointSize: 15, weight: .regular)) else { return nil }
+			.withSymbolConfiguration(.init(pointSize: 17, weight: .regular)) else { return nil }
 		let pad: CGFloat = 2
 		let image = NSImage(size: NSSize(width: base.size.width + pad, height: base.size.height + pad), flipped: false) { _ in
 			base.draw(in: NSRect(x: pad / 2, y: pad / 2, width: base.size.width, height: base.size.height))
