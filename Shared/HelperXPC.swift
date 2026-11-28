@@ -7,7 +7,7 @@ enum HelperXPC {
 	static let machServiceName = "com.moimz.iGate.helper"
 	static let plistName = "com.moimz.iGate.helper.plist"
 	/// 앱이 기대하는 도우미 약속 판. 약속을 바꾸면 올린다 → 앱이 옛 도우미를 보면 다시 띄우게 한다.
-	static let protocolVersion = 2
+	static let protocolVersion = 3
 
 	/// 우리 팀(XSDBV8D2XL)이 서명한 상대만 받는다. 도우미는 앱만, 앱은 도우미만 상대한다. (iNAS 와 같은 모양)
 	static let appRequirement = requirement("com.moimz.iGate")
@@ -76,7 +76,9 @@ struct HelperStatus: Codable {
 		var address: String
 		var first: Date
 		var last: Date
+		/// TCP 포트
 		var ports: [Int]
+		var udpPorts: [Int]
 		var count: Int
 	}
 }

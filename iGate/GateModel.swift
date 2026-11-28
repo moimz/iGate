@@ -11,7 +11,15 @@ struct BlockedSource: Identifiable, Hashable {
 	var first: Date
 	var last: Date
 	var ports: [Int]
+	var udpPorts: [Int]
 	var count: Int
+
+	/// "5900, 22 · UDP 1900"
+	var portText: String {
+		let t = ports.map(String.init).joined(separator: ", ")
+		let u = udpPorts.isEmpty ? "" : "UDP " + udpPorts.map(String.init).joined(separator: ", ")
+		return [t, u].filter { !$0.isEmpty }.joined(separator: " · ")
+	}
 }
 
 /// 앱 전체 상태. **앱이 기준**이다: 바꿀 때 도우미에 넘기고, 15초마다 받아 다르면 다시 넘긴다
@@ -38,7 +46,7 @@ final class GateModel {
 	var helperError: String?
 	var helperInstalled: Bool { registration == .enabled && helper != nil }
 	var blocked: [BlockedSource] {
-		(helper?.blocked ?? []).map { BlockedSource(address: $0.address, first: $0.first, last: $0.last, ports: $0.ports, count: $0.count) }
+		(helper?.blocked ?? []).map { BlockedSource(address: $0.address, first: $0.first, last: $0.last, ports: $0.ports, udpPorts: $0.udpPorts, count: $0.count) }
 	}
 
 	var config: GateConfig { GateConfig(enabled: enabled, pausedUntil: pausedUntil, allow: allow) }

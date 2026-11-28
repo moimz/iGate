@@ -18,7 +18,7 @@ struct SettingsView: View {
 				.tabItem { Label("차단 기록", systemImage: "list.bullet.rectangle") }
 				.tag("blocked")
 		}
-		.frame(width: 640, height: 460)
+		.frame(width: 740, height: 460)
 		.background(SettingsWindowStyler())
 	}
 }
@@ -173,7 +173,7 @@ struct AllowListPage: View {
 			.padding(6)
 			Divider()
 			VStack(alignment: .leading, spacing: 4) {
-				Text("늘 허용").font(.headline)
+				Text("항상 허용하는 IP 대역").font(.headline)
 				ForEach(GateModel.alwaysAllow, id: \.0) { name, addr in
 					HStack {
 						Text(name).frame(width: 120, alignment: .leading)
@@ -252,11 +252,15 @@ struct BlockLogPage: View {
 			Text(summary).foregroundStyle(.secondary).padding(12)
 			Table(model.blocked.sorted { $0.last > $1.last }) {
 				TableColumn("IP") { b in Text(b.address).monospacedDigit() }
+					.width(min: 130, ideal: 150)
 				TableColumn("처음") { b in Text(b.first.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary) }
+					.width(min: 150, ideal: 170)
 				TableColumn("마지막") { b in Text(b.last.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary) }
-				TableColumn("포트") { b in Text(b.ports.sorted().map(String.init).joined(separator: ", ")).monospacedDigit() }
-				TableColumn("횟수") { b in Text(b.count.formatted()).monospacedDigit() }
-					.width(60)
+					.width(min: 150, ideal: 170)
+				TableColumn("포트") { b in Text(b.portText).monospacedDigit().lineLimit(1) }
+					.width(min: 60, ideal: 100)
+				TableColumn("횟수") { b in Text(b.count.formatted()).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
+					.width(min: 44, ideal: 50, max: 70)
 			}
 			.contextMenu(forSelectionType: BlockedSource.ID.self) { ids in
 				if let ip = ids.first {

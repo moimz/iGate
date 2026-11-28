@@ -172,11 +172,15 @@ final class Gate {
 		table <igate_lan> const { \(lanTable) }
 		table <igate_allow> persist
 		pass in quick on lo0 all
-		pass in quick proto tcp from <igate_lan> to any
-		pass in quick proto tcp from <igate_allow> to any
+		pass out quick proto udp all keep state
+		pass in quick from <igate_lan> to any
+		pass in quick from <igate_allow> to any
 		block drop in log quick proto tcp from any to any flags S/SA
+		block drop in log quick proto udp from any to any
 
 		"""
+		// UDP 는 연결 표시(SYN)가 없어 들어오는 건 다 막고, 이 Mac 이 먼저 보낸 UDP 만 상태(keep state)로 응답을 들인다
+		// (DNS · NTP · QUIC · iVNC 고성능 영상 등). 허용 · LAN 은 TCP · UDP 모두 통과 (사용자 2026-11-29 UDP 도 차단)
 		// ↑ 끝 빈 줄: pfctl 은 마지막 줄 끝에 줄바꿈이 없으면 그 줄을 syntax error 로 본다 (빌드 4 에서 겪음)
 	}
 
@@ -284,13 +288,16 @@ final class Gate {
 		let src = String(parts[0]), dst = String(parts[2].dropLast())   // dst 끝 ':' 빼기
 		guard let sDot = src.lastIndex(of: "."), let dDot = dst.lastIndex(of: "."), let port = Int(dst[dst.index(after: dDot)...]) else { return }
 		let ip = String(src[..<sDot])
+		let udp = rest.contains(": UDP")
 		let now = Date()
-		if let seen = recentSYN[src], now.timeIntervalSince(seen) < 120 { return }   // 같은 접속의 재전송
+		if let seen = recentSYN[src], now.timeIntervalSince(seen) < 120 { return }   // 같은 접속의 재전송 (UDP 는 같은 보낸 쪽 포트의 2분 안 패킷)
 		recentSYN[src] = now
-		var b = blocked[ip] ?? HelperStatus.Blocked(address: ip, first: now, last: now, ports: [], count: 0)
+		var b = blocked[ip] ?? HelperStatus.Blocked(address: ip, first: now, last: now, ports: [], udpPorts: [], count: 0)
 		b.last = now
 		b.count += 1
-		if !b.ports.contains(port) { b.ports.append(port); b.ports.sort() }
+		if udp {
+			if !b.udpPorts.contains(port) { b.udpPorts.append(port); b.udpPorts.sort() }
+		} else if !b.ports.contains(port) { b.ports.append(port); b.ports.sort() }
 		blocked[ip] = b
 		// 너무 많아지면 오래된 것부터 버린다
 		if blocked.count > 5000 {
