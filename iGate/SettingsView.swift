@@ -1,0 +1,241 @@
+import SwiftUI
+
+/// 설정 창 = iGate 의 메인 창. Settings 장면의 TabView 라 탭이 창 위 툴바 탭(아이콘 + 이름)이 된다.
+struct SettingsView: View {
+	@AppStorage("settingsTab") private var tab = "general"
+
+	var body: some View {
+		TabView(selection: $tab) {
+			GeneralPage()
+				.tabItem { Label("일반", systemImage: "gearshape") }
+				.tag("general")
+			AllowListPage()
+				.tabItem { Label("허용 목록", systemImage: "checkmark.shield") }
+				.tag("allow")
+			BlockLogPage()
+				.tabItem { Label("차단 기록", systemImage: "list.bullet.rectangle") }
+				.tag("blocked")
+		}
+		.frame(width: 640, height: 460)
+	}
+}
+
+/// 메뉴 막대에서 설정 창의 특정 화면을 열 때
+@MainActor
+enum SettingsRequest {
+	/// 허용 목록 탭을 열고 그 주소로 "추가" 시트를 띄운다 (최근 막은 IP 를 눌렀을 때)
+	static func addAllow(address: String) {
+		UserDefaults.standard.set("allow", forKey: "settingsTab")
+		GateModel.shared.pendingAllowAddress = address
+		AppDelegate.openSettings()
+	}
+}
+
+// MARK: - 일반
+
+struct GeneralPage: View {
+	@Environment(GateModel.self) private var model
+	@State private var loginOn = LoginItem.isOn
+	@State private var loginError: String?
+
+	var body: some View {
+		@Bindable var model = model
+		Form {
+			Section {
+				Toggle("막기", isOn: $model.enabled)
+				LabeledContent("상태") {
+					HStack(spacing: 6) {
+						Circle().fill(stateColor).frame(width: 8, height: 8)
+						Text(StatusMenu.stateText(model.state)).foregroundStyle(.secondary)
+					}
+				}
+				LabeledContent("이 Mac 바깥 IP") {
+					Text(model.externalIP ?? "확인 중…").foregroundStyle(.secondary).textSelection(.enabled)
+				}
+			} header: { Text("방화벽") } footer: {
+				Text("허용 목록과 LAN 에서 오는 연결만 들여보내고, 나머지 새로 들어오는 연결은 모두 버립니다. 이 Mac 에서 나가는 연결과 그 응답은 막지 않습니다.")
+			}
+
+			Section {
+				LabeledContent("root 도우미") {
+					HStack {
+						Text(model.helperInstalled ? "설치됨" : "설치 안 됨").foregroundStyle(.secondary).lineLimit(1).fixedSize()
+						Button("설치…") {}.disabled(true)
+					}
+					.frame(maxWidth: .infinity, alignment: .trailing)
+				}
+			} header: { Text("도우미") } footer: {
+				Text("pf 규칙을 넣고 빼는 일은 관리자 권한이 필요해 따로 된 도우미가 합니다. 처음 한 번 시스템 설정에서 허용하면 재시동 뒤에도 계속 돕니다. (다음 단계에서 붙입니다)")
+			}
+
+			Section {
+				Picker("확인 없으면 되돌리기", selection: $model.revertMinutes) {
+					Text("안 함").tag(0)
+					Text("2분").tag(2)
+					Text("5분").tag(5)
+					Text("10분").tag(10)
+				}
+			} header: { Text("안전장치") } footer: {
+				Text("규칙을 바꾼 뒤 이 시간 안에 \"유지\" 를 누르지 않으면 바꾸기 전으로 되돌립니다. 원격에서 잘못 바꿔 못 들어오는 일을 막습니다.")
+			}
+
+			Section {
+				Toggle("로그인할 때 실행", isOn: $loginOn)
+					.onChange(of: loginOn) { _, on in
+						do { try LoginItem.set(on); loginError = nil } catch {
+							loginError = error.localizedDescription
+							loginOn = LoginItem.isOn
+						}
+					}
+				if let loginError { Text(loginError).foregroundStyle(.red) }
+				LabeledContent("버전") { Text(AppVersion.text).foregroundStyle(.secondary).textSelection(.enabled) }
+			} header: { Text("앱") }
+		}
+		.formStyle(.grouped)
+	}
+
+	private var stateColor: Color {
+		switch model.state {
+		case .on: .green
+		case .off: .gray
+		case .paused: .orange
+		case .needsHelper: .red
+		}
+	}
+}
+
+// MARK: - 허용 목록
+
+struct AllowListPage: View {
+	@Environment(GateModel.self) private var model
+	@State private var selection = Set<AllowEntry.ID>()
+	@State private var adding: String?
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			Table(model.allow, selection: $selection) {
+				TableColumn("이름") { e in Text(e.name).foregroundStyle(e.isExpired ? .secondary : .primary) }
+				TableColumn("주소") { e in Text(e.address).monospacedDigit() }
+				TableColumn("만료") { e in Text(expiry(e)).foregroundStyle(e.isExpired ? .red : .secondary) }
+					.width(min: 90, ideal: 120)
+				TableColumn("추가한 기기") { e in Text(e.addedBy).foregroundStyle(.secondary) }
+			}
+			.overlay {
+				if model.allow.isEmpty {
+					Text("허용한 주소가 없습니다.\n밖에서 들어올 곳의 IP 를 + 로 넣으세요.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+				}
+			}
+			HStack(spacing: 0) {
+				Button { adding = "" } label: { Image(systemName: "plus").frame(width: 22, height: 18) }
+				Button { model.remove(selection); selection = [] } label: { Image(systemName: "minus").frame(width: 22, height: 18) }
+					.disabled(selection.isEmpty)
+				Spacer()
+			}
+			.buttonStyle(.borderless)
+			.padding(6)
+			Divider()
+			VStack(alignment: .leading, spacing: 4) {
+				Text("늘 허용").font(.headline)
+				ForEach(GateModel.alwaysAllow, id: \.0) { name, addr in
+					HStack {
+						Text(name).frame(width: 120, alignment: .leading)
+						Text(addr).foregroundStyle(.secondary).monospacedDigit()
+					}
+				}
+			}
+			.padding(12)
+		}
+		.sheet(item: Binding(get: { adding.map(PendingAddress.init) }, set: { adding = $0?.address })) { p in
+			AddAllowSheet(address: p.address) { name, addr, hours in model.add(name: name, address: addr, hours: hours) }
+		}
+		.onAppear(perform: takePending)
+		.onChange(of: model.pendingAllowAddress) { _, _ in takePending() }
+	}
+
+	private func takePending() {
+		if let a = model.pendingAllowAddress {
+			model.pendingAllowAddress = nil
+			adding = a
+		}
+	}
+
+	private func expiry(_ e: AllowEntry) -> String {
+		guard let d = e.expires else { return "계속" }
+		if e.isExpired { return "지남" }
+		return d.formatted(.relative(presentation: .named))
+	}
+}
+
+private struct PendingAddress: Identifiable { var address: String; var id: String { address } }
+
+struct AddAllowSheet: View {
+	@Environment(\.dismiss) private var dismiss
+	@State var address: String
+	@State private var name = ""
+	@State private var hours: Int = 24
+	let onAdd: (String, String, Int?) -> Void
+
+	var body: some View {
+		let addr = address.trimmingCharacters(in: .whitespaces)
+		let valid = AddressCheck.isValid(addr)
+		Form {
+			TextField("이름", text: $name, prompt: Text("예: 출장 호텔"))
+			TextField("주소", text: $address, prompt: Text("1.2.3.4 또는 1.2.3.0/24"))
+			if !addr.isEmpty && !valid { Text("IP 주소 또는 대역(/숫자)이 아닙니다").foregroundStyle(.red) }
+			Picker("만료", selection: $hours) {
+				Text("1시간").tag(1)
+				Text("24시간").tag(24)
+				Text("7일").tag(24 * 7)
+				Text("계속").tag(0)
+			}
+		}
+		.formStyle(.grouped)
+		.frame(width: 380)
+		.toolbar {
+			ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
+			ToolbarItem(placement: .confirmationAction) {
+				Button("추가") {
+					onAdd(name.isEmpty ? addr : name, addr, hours == 0 ? nil : hours)
+					dismiss()
+				}
+				.disabled(!valid)
+			}
+		}
+	}
+}
+
+// MARK: - 차단 기록
+
+struct BlockLogPage: View {
+	@Environment(GateModel.self) private var model
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			Text(summary).foregroundStyle(.secondary).padding(12)
+			Table(model.blocked.sorted { $0.last > $1.last }) {
+				TableColumn("IP") { b in Text(b.address).monospacedDigit() }
+				TableColumn("처음") { b in Text(b.first.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary) }
+				TableColumn("마지막") { b in Text(b.last.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary) }
+				TableColumn("포트") { b in Text(b.ports.sorted().map(String.init).joined(separator: ", ")).monospacedDigit() }
+				TableColumn("횟수") { b in Text(b.count.formatted()).monospacedDigit() }
+					.width(60)
+			}
+			.contextMenu(forSelectionType: BlockedSource.ID.self) { ids in
+				if let ip = ids.first {
+					Button("허용 목록에 넣기…") { SettingsRequest.addAllow(address: ip) }
+				}
+			}
+			.overlay {
+				if model.blocked.isEmpty {
+					Text(model.helperInstalled ? "아직 막은 연결이 없습니다." : "root 도우미가 붙으면 막은 연결이 IP 별로 여기 쌓입니다.")
+						.foregroundStyle(.secondary)
+				}
+			}
+		}
+	}
+
+	private var summary: String {
+		let total = model.blocked.reduce(0) { $0 + $1.count }
+		return "오늘 \(model.blockedToday.formatted())번 · 모두 \(total.formatted())번 · IP \(model.blocked.count.formatted())개"
+	}
+}

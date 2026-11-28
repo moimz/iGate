@@ -1,0 +1,48 @@
+import AppKit
+import SwiftUI
+
+/// iGate: 메뉴 막대 앱(Dock 아이콘 없음, LSUIElement) + 설정 창. 설정 창이 곧 메인 창이다.
+@main
+struct IGateApp: App {
+	@NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+	var body: some Scene {
+		Settings {
+			SettingsView()
+				.environment(GateModel.shared)
+		}
+	}
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+	func applicationDidFinishLaunching(_ notification: Notification) {
+		MainActor.assumeIsolated {
+			StatusMenu.shared.install()
+			Task { await GateModel.shared.refreshExternalIP() }
+		}
+		// 처음 켰을 때(로그인 항목 아님)는 설정 창을 보여 준다: 메뉴 막대 아이콘만 생기면 켜졌는지 모르니까
+		if !UserDefaults.standard.bool(forKey: "launchedBefore") {
+			UserDefaults.standard.set(true, forKey: "launchedBefore")
+			DispatchQueue.main.async { Self.openSettings() }
+		}
+	}
+
+	/// Finder · Spotlight 에서 이미 떠 있는 iGate 를 다시 열면 설정 창
+	func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+		Self.openSettings()
+		return false
+	}
+
+	/// SwiftUI 가 만든 앱 메뉴의 "설정…"(⌘,)을 그대로 누른다 (iNAS 와 같은 방법).
+	/// macOS 14 부터 showSettingsWindow: 를 직접 보내는 길은 막혔고, openSettings 는 뷰 안에서만 쓸 수 있다.
+	/// 메뉴 막대 앱(LSUIElement)이라 앱 메뉴가 화면에 안 보여도 메뉴 자체는 있다.
+	static func openSettings() {
+		NSApp.activate()
+		guard let appMenu = NSApp.mainMenu?.items.first?.submenu,
+		      let index = appMenu.items.firstIndex(where: {
+		          $0.keyEquivalent == "," && $0.keyEquivalentModifierMask.contains(.command)
+		      })
+		else { return }
+		appMenu.performActionForItem(at: index)
+	}
+}

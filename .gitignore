@@ -1,0 +1,6 @@
+.DS_Store
+xcuserdata/
+DerivedData*/
+.inas-tmp.*
+*sync-conflict*
+*.xcarchive
