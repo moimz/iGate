@@ -96,6 +96,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		menu.addItem(rowItem)
 		toggleRow = row
 		let pause = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+		// 메뉴에 체크 칸이 생기게(모든 줄 글자가 체크 칸 오른쪽에서 시작) 빈 그림으로 상태를 단다 → 직접 그린 차단 줄과 글자 자리가 맞는다
+		pause.state = .mixed
+		pause.mixedStateImage = NSImage(size: NSSize(width: 10, height: 10))   // 10pt: 다른 줄 글자가 28pt 에서 시작 = 차단 줄과 같음 (1pt 면 18, 16pt 면 33)
 		menu.addItem(pause)
 		pauseItem = pause
 		updateToggleRow()
@@ -116,7 +119,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		} else {
 			let font = NSFont.menuFont(ofSize: 0)
 			let para = NSMutableParagraphStyle()
-			para.tabStops = [NSTextTab(textAlignment: .right, location: 240)]
+			// 횟수 오른쪽 끝을 차단 줄 상태 글 끝(줄 폭 - 14)에 맞춘다. 글자는 28pt 에서 시작 (체크 칸)
+			let right = max(220, (toggleRow?.frame.width ?? 300) - 14 - 28)
+			para.tabStops = [NSTextTab(textAlignment: .right, location: right)]
 			for b in recent {
 				let flag = GeoIP.shared.flag(b.address)
 				let it = action("", #selector(allowBlocked(_:)))
