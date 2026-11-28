@@ -16,7 +16,7 @@ struct BlockedSource: Identifiable, Hashable {
 
 /// 앱 전체 상태. **앱이 기준**이다: 바꿀 때 도우미에 넘기고, 15초마다 받아 다르면 다시 넘긴다
 /// (도우미가 다시 떠 앱을 기다리는 경우 등).
-/// 막기는 앱이 떠 있을 때만 된다(도우미가 앱 연결을 본다). 앱이 뜰 때 막기는 "앱 실행 시 자동으로 막기" 로 정한다 (사용자 2026-11-29).
+/// 막기는 앱이 떠 있을 때만 된다(도우미가 앱 연결을 본다). 앱이 뜰 때 막기는 "앱 실행 시 자동으로 차단" 로 정한다 (사용자 2026-11-29).
 @MainActor @Observable
 final class GateModel {
 	static let shared = GateModel()
@@ -29,7 +29,7 @@ final class GateModel {
 	/// 앱이 뜰 때(로그인 · 직접 실행 모두) 막기를 켠다. 끄면 뜰 때 막기를 끈다 — 지난 막기 상태는 이어지지 않는다
 	var autoBlock: Bool { didSet { save() } }
 	var externalIP: String?
-	/// 메뉴 막대 "최근 막은 IP" 를 눌렀을 때: 허용 목록 탭이 이 주소로 추가 시트를 띄우고 비운다
+	/// 메뉴 막대 "최근 차단한 IP" 를 눌렀을 때: 허용 목록 탭이 이 주소로 추가 시트를 띄우고 비운다
 	var pendingAllowAddress: String?
 
 	// 도우미
@@ -105,7 +105,7 @@ final class GateModel {
 		}
 	}
 
-	/// 앱이 뜰 때 한 번: 막기를 "앱 실행 시 자동으로 막기" 대로 정하고(잠깐 끄기는 풂) 넘긴다
+	/// 앱이 뜰 때 한 번: 막기를 "앱 실행 시 자동으로 차단" 대로 정하고(잠깐 끄기는 풂) 넘긴다
 	func launched() {
 		registration = HelperClient.shared.registration
 		adopting = true

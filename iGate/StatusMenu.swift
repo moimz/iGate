@@ -57,7 +57,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
 	static func stateText(_ s: GateModel.State) -> String {
 		switch s {
-		case .on: return "막는 중"
+		case .on: return "차단 중"
 		case .off: return "꺼짐"
 		case .paused:
 			guard let until = GateModel.shared.pausedUntil, until != .distantFuture else { return "잠깐 꺼짐" }
@@ -84,9 +84,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		case .needsHelper, .error: .systemRed
 		}
 		var status = Self.stateText(state)
-		if state == .on || state == .needsHelper || state == .error { status += " · 허용 \(m.activeAllowCount)곳 · 오늘 막음 \(m.blockedToday.formatted())" }
+		if state == .on || state == .needsHelper || state == .error { status += " · 허용 \(m.activeAllowCount)곳 · 오늘 차단 \(m.blockedToday.formatted())" }
 		menu.addItem(info(status, dot: dot))
-		let ip = NSMenuItem(title: "이 Mac 바깥 IP: \(m.externalIP ?? "확인 중…")", action: #selector(copyIP), keyEquivalent: "")
+		let ip = NSMenuItem(title: "공인 IP: \(m.externalIP ?? "확인 중…")", action: #selector(copyIP), keyEquivalent: "")
 		ip.target = self
 		ip.toolTip = "눌러서 복사"
 		ip.isEnabled = m.externalIP != nil
@@ -94,7 +94,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		menu.addItem(.separator())
 
 		// 켜기 · 잠깐 끄기
-		let toggle = NSMenuItem(title: "막기", action: #selector(toggleEnabled), keyEquivalent: "")
+		let toggle = NSMenuItem(title: "차단", action: #selector(toggleEnabled), keyEquivalent: "")
 		toggle.target = self
 		toggle.state = m.enabled ? .on : .off
 		menu.addItem(toggle)
@@ -114,7 +114,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		menu.addItem(.separator())
 
 		// 최근 막은 IP
-		menu.addItem(NSMenuItem.sectionHeader(title: "최근 막은 IP"))
+		menu.addItem(NSMenuItem.sectionHeader(title: "최근 차단한 IP"))
 		let recent = m.blocked.sorted { $0.last > $1.last }.prefix(5)
 		if recent.isEmpty {
 			menu.addItem(info(m.helperInstalled ? "없음" : "관리자 에이전트가 없어 아직 기록이 없습니다", dim: true))
@@ -132,7 +132,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		settings.keyEquivalent = ","
 		menu.addItem(settings)
 		let quit = action("iGate 종료", #selector(quit))
-		quit.toolTip = "끄면 막기도 멈춥니다"
+		quit.toolTip = "끄면 차단도 멈춥니다"
 		quit.keyEquivalent = "q"
 		menu.addItem(quit)
 	}

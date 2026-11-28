@@ -72,15 +72,15 @@ struct GeneralPage: View {
 						}
 					}
 				if let loginError { Text(loginError).foregroundStyle(.red) }
-				Toggle("앱 실행 시 자동으로 막기", isOn: $model.autoBlock)
-				Toggle("막기", isOn: $model.enabled)
+				Toggle("앱 실행 시 자동으로 차단", isOn: $model.autoBlock)
+				Toggle("차단", isOn: $model.enabled)
 				LabeledContent("상태") {
 					HStack(spacing: 6) {
 						Circle().fill(stateColor).frame(width: 8, height: 8)
 						Text(StatusMenu.stateText(model.state)).foregroundStyle(.secondary)
 					}
 				}
-				LabeledContent("이 Mac 바깥 IP") {
+				LabeledContent("공인 IP") {
 					Text(model.externalIP ?? "확인 중…").foregroundStyle(.secondary).textSelection(.enabled)
 				}
 			} header: { Text("방화벽") } footer: {
@@ -265,7 +265,7 @@ struct BlockLogPage: View {
 			}
 			.overlay {
 				if model.blocked.isEmpty {
-					Text(model.helperInstalled ? "아직 막은 연결이 없습니다." : "관리자 에이전트를 설치하면 막은 연결이 IP 별로 여기 쌓입니다.")
+					Text(model.helperInstalled ? "아직 차단한 연결이 없습니다." : "관리자 에이전트를 설치하면 차단한 연결이 IP 별로 여기 쌓입니다.")
 						.foregroundStyle(.secondary)
 				}
 			}
