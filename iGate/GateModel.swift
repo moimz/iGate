@@ -1,50 +1,50 @@
-import Foundation
+import AppKit
 import Observation
 import ServiceManagement
 
-/// 허용 목록 한 줄. 주소는 IP 하나("1.2.3.4") 또는 대역("1.2.3.0/24", IPv6 는 보통 "/64").
-struct AllowEntry: Identifiable, Codable, Hashable {
-	var id = UUID()
-	var name: String
-	var address: String
-	/// nil = 계속
-	var expires: Date?
-	var addedBy: String
-	var added = Date()
+typealias AllowEntry = GateConfig.Allow
 
-	var isExpired: Bool { expires.map { $0 < Date() } ?? false }
-}
-
-/// 막은 기록 (IP 별로 묶음). 도우미가 pflog 를 읽어 넘길 자리 — 2단계 초안에서는 비어 있다.
+/// 막은 기록 (IP 별로 묶음). 도우미가 pflog 를 읽어 넘긴다.
 struct BlockedSource: Identifiable, Hashable {
 	var id: String { address }
 	var address: String
 	var first: Date
 	var last: Date
-	var ports: Set<Int>
+	var ports: [Int]
 	var count: Int
 }
 
-/// 앱 전체 상태. 지금은 화면 초안용: 켜기 · 잠깐 끄기 · 허용 목록은 이 맥에 저장만 하고 pf 에는 아직 반영하지 않는다(root 도우미가 붙으면 반영).
+/// 앱 전체 상태. 도우미가 있으면 도우미의 설정(config.json)이 기준이고, 앱은 바꿀 때 넘기고 15초마다 받아 맞춘다.
+/// 도우미가 없을 때는 이 맥 UserDefaults 에만 둔다(설치하면 처음 한 번 넘긴다).
 @MainActor @Observable
 final class GateModel {
 	static let shared = GateModel()
 
 	/// 막기 켜짐 (사용자가 켠 상태. 잠깐 끄기 중이어도 true)
-	var enabled: Bool { didSet { save() } }
+	var enabled: Bool { didSet { changed(confirm: enabled && !oldValue) } }
 	/// 잠깐 끄기 끝나는 시각. nil = 잠깐 끄기 아님, .distantFuture = 다시 켤 때까지
-	var pausedUntil: Date? { didSet { save() } }
-	var allow: [AllowEntry] { didSet { save() } }
-	/// 적용 뒤 이 시간 안에 "확인" 이 없으면 되돌리기 (분, 0 = 안 함)
+	var pausedUntil: Date? { didSet { changed(confirm: enabled && pausedUntil == nil && (oldValue.map { $0 > Date() } ?? false)) } }
+	var allow: [AllowEntry] { didSet { changed(confirm: Set(allow.map(\.address)) != Set(oldValue.map(\.address)) && !Set(oldValue.map(\.address)).isSubset(of: Set(allow.map(\.address)))) } }
+	/// 적용 뒤 이 시간 안에 "유지" 가 없으면 되돌리기 (분, 0 = 안 함)
 	var revertMinutes: Int { didSet { save() } }
-	var blocked: [BlockedSource] = []
 	var externalIP: String?
 	/// 메뉴 막대 "최근 막은 IP" 를 눌렀을 때: 허용 목록 탭이 이 주소로 추가 시트를 띄우고 비운다
 	var pendingAllowAddress: String?
-	/// root 도우미 상태 (아직 없음)
-	var helperInstalled = false
 
-	/// 늘 통과 (고칠 수 없음): 루프백 · 사설 · 링크 로컬
+	// 도우미
+	var registration: SMAppService.Status = .notRegistered
+	var helper: HelperStatus?
+	var helperError: String?
+	var helperInstalled: Bool { registration == .enabled && helper != nil }
+	/// 이 시각까지 "유지" 를 안 누르면 도우미가 되돌린다
+	var revertAt: Date? { helper?.revertAt }
+	var blocked: [BlockedSource] {
+		(helper?.blocked ?? []).map { BlockedSource(address: $0.address, first: $0.first, last: $0.last, ports: $0.ports, count: $0.count) }
+	}
+
+	var config: GateConfig { GateConfig(enabled: enabled, pausedUntil: pausedUntil, allow: allow) }
+
+	/// 늘 통과 (고칠 수 없음): 루프백 · 사설 · 링크 로컬 (도우미 lanTable 과 같게)
 	static let alwaysAllow: [(String, String)] = [
 		("루프백", "127.0.0.0/8, ::1"),
 		("사설 대역 (LAN)", "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16"),
@@ -52,11 +52,12 @@ final class GateModel {
 		("IPv6 사설", "fc00::/7"),
 	]
 
-	enum State { case off, on, paused, needsHelper }
+	enum State { case off, on, paused, needsHelper, error }
 	var state: State {
 		if !enabled { return .off }
 		if let p = pausedUntil, p > Date() { return .paused }
-		return helperInstalled ? .on : .needsHelper
+		guard helperInstalled else { return .needsHelper }
+		return helper?.active == true ? .on : .error
 	}
 
 	var activeAllowCount: Int { allow.filter { !$0.isExpired }.count }
@@ -67,18 +68,18 @@ final class GateModel {
 
 	private let defaults = UserDefaults.standard
 	private var loading = true
+	/// 도우미 설정을 받아 맞추는 중 (넘기지 않는다)
+	private var adopting = false
+	private var pushing = false
+	/// "되돌리기" 를 누르면 넘길, 바꾸기 전 설정
+	private var beforeChange: GateConfig?
 
 	private init() {
 		enabled = defaults.object(forKey: "enabled") as? Bool ?? false
 		pausedUntil = defaults.object(forKey: "pausedUntil") as? Date
 		revertMinutes = defaults.object(forKey: "revertMinutes") as? Int ?? 5
-		if let d = defaults.data(forKey: "allow"), let a = try? JSONDecoder().decode([AllowEntry].self, from: d) {
-			allow = a
-		} else {
-			allow = []
-		}
+		allow = defaults.data(forKey: "allow").flatMap { [AllowEntry].from($0) } ?? []
 		loading = false
-		if let p = pausedUntil, p <= Date() { pausedUntil = nil }
 	}
 
 	private func save() {
@@ -86,7 +87,76 @@ final class GateModel {
 		defaults.set(enabled, forKey: "enabled")
 		defaults.set(pausedUntil, forKey: "pausedUntil")
 		defaults.set(revertMinutes, forKey: "revertMinutes")
-		if let d = try? JSONEncoder().encode(allow) { defaults.set(d, forKey: "allow") }
+		defaults.set(allow.json(), forKey: "allow")
+	}
+
+	/// 사용자가 바꿈 → 저장하고 도우미에 넘긴다. confirm: 들어올 길이 줄어드는 변경(켜기 · 다시 켜기 · 허용 빼기)
+	private func changed(confirm: Bool) {
+		guard !loading, !adopting else { return }
+		save()
+		push(confirm: confirm)
+	}
+
+	private func push(confirm: Bool) {
+		guard registration == .enabled else { return }
+		let wantConfirm = confirm && revertMinutes > 0
+		if wantConfirm, beforeChange == nil { beforeChange = helper?.config }
+		let c = config
+		pushing = true
+		Task {
+			helperError = await HelperClient.shared.apply(c, confirmWithin: wantConfirm ? revertMinutes * 60 : 0)
+			pushing = false
+			await refresh()
+			if wantConfirm { askConfirm() }
+		}
+	}
+
+	/// 도우미 상태를 받아 온다. 도우미 설정이 다르면(되돌림 · 만료 등) 그쪽에 맞춘다
+	func refresh() async {
+		registration = HelperClient.shared.registration
+		let s = await HelperClient.shared.status()
+		helper = s
+		guard let s, !pushing else { return }
+		if !s.configured {
+			push(confirm: config.isActive())   // 처음 설치: 이 맥에 있던 설정을 넘긴다 (막기가 켜져 있었으면 유지 확인)
+		} else if s.config != config {
+			adopting = true
+			enabled = s.config.enabled
+			pausedUntil = s.config.pausedUntil
+			allow = s.config.allow
+			adopting = false
+			save()
+		}
+		if s.revertAt == nil { beforeChange = nil }
+	}
+
+	// MARK: 유지 · 되돌리기
+
+	func keepChange() {
+		beforeChange = nil
+		Task { await HelperClient.shared.confirm(); await refresh() }
+	}
+
+	func revertChange() {
+		guard let b = beforeChange else { return }
+		beforeChange = nil
+		Task {
+			await HelperClient.shared.confirm()
+			helperError = await HelperClient.shared.apply(b, confirmWithin: 0)
+			await refresh()
+		}
+	}
+
+	private func askConfirm() {
+		guard revertAt != nil else { return }
+		let a = NSAlert()
+		a.messageText = "바꾼 규칙을 유지할까요?"
+		a.informativeText = "\(revertMinutes)분 안에 \"유지\" 를 누르지 않으면 바꾸기 전으로 되돌립니다.\n밖에서 접속해 있다면 접속이 그대로인지 확인한 뒤 누르세요."
+		a.addButton(withTitle: "유지")
+		let back = a.addButton(withTitle: "되돌리기")
+		back.keyEquivalent = "\u{1b}"
+		NSApp.activate()
+		if a.runModal() == .alertFirstButtonReturn { keepChange() } else { revertChange() }
 	}
 
 	// MARK: 잠깐 끄기
@@ -95,11 +165,6 @@ final class GateModel {
 		pausedUntil = minutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) } ?? .distantFuture
 	}
 	func resume() { pausedUntil = nil }
-
-	/// 잠깐 끄기 시간이 지났으면 푼다 (메뉴 · 타이머에서 부름)
-	func tick() {
-		if let p = pausedUntil, p <= Date() { pausedUntil = nil }
-	}
 
 	// MARK: 허용 목록
 

@@ -17,12 +17,18 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		item.menu = menu
 		self.item = item
 		refreshIcon()
-		// 잠깐 끄기 시간이 지나면 아이콘을 되돌린다
+		// 15초마다 도우미 상태(막은 기록 · 되돌림)를 받고 아이콘을 맞춘다 (잠깐 끄기가 끝난 것도)
 		timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
-			MainActor.assumeIsolated {
-				GateModel.shared.tick()
-				StatusMenu.shared.refreshIcon()
-			}
+			MainActor.assumeIsolated { StatusMenu.shared.refreshAll() }
+		}
+		timer?.tolerance = 3
+		refreshAll()
+	}
+
+	func refreshAll() {
+		Task {
+			await GateModel.shared.refresh()
+			refreshIcon()
 		}
 	}
 
@@ -57,6 +63,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 			guard let until = GateModel.shared.pausedUntil, until != .distantFuture else { return "잠깐 꺼짐" }
 			return "잠깐 꺼짐 · \(until.formatted(date: .omitted, time: .shortened)) 까지"
 		case .needsHelper: return "도우미 설치 필요"
+		case .error: return "규칙을 걸지 못함"
 		}
 	}
 
@@ -64,9 +71,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
 	func menuNeedsUpdate(_ menu: NSMenu) {
 		let m = GateModel.shared
-		m.tick()
 		refreshIcon()
+		refreshAll()   // 다음에 열 때 최신이 되게
 		menu.removeAllItems()
+
+		// 되돌리기 대기
+		if let r = m.revertAt {
+			let keep = action("바꾼 규칙 유지 — \(r.formatted(date: .omitted, time: .shortened)) 에 되돌림", #selector(keepChange))
+			menu.addItem(keep)
+			menu.addItem(action("지금 되돌리기", #selector(revertChange)))
+			menu.addItem(.separator())
+		}
 
 		// 상태 줄
 		let state = m.state
@@ -74,10 +89,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		case .on: .systemGreen
 		case .off: .systemGray
 		case .paused: .systemOrange
-		case .needsHelper: .systemRed
+		case .needsHelper, .error: .systemRed
 		}
 		var status = Self.stateText(state)
-		if state == .on || state == .needsHelper { status += " · 허용 \(m.activeAllowCount)곳 · 오늘 막음 \(m.blockedToday.formatted())" }
+		if state == .on || state == .needsHelper || state == .error { status += " · 허용 \(m.activeAllowCount)곳 · 오늘 막음 \(m.blockedToday.formatted())" }
 		menu.addItem(info(status, dot: dot))
 		let ip = NSMenuItem(title: "이 Mac 바깥 IP: \(m.externalIP ?? "확인 중…")", action: #selector(copyIP), keyEquivalent: "")
 		ip.target = self
@@ -164,6 +179,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
 	// MARK: 동작
 
+	@objc private func keepChange() { GateModel.shared.keepChange() }
+	@objc private func revertChange() { GateModel.shared.revertChange() }
 	@objc private func copyIP() {
 		guard let ip = GateModel.shared.externalIP else { return }
 		NSPasteboard.general.clearContents()

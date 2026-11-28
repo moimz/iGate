@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 /// 설정 창 = iGate 의 메인 창. Settings 장면의 TabView 라 탭이 창 위 툴바 탭(아이콘 + 이름)이 된다.
@@ -41,6 +42,18 @@ struct GeneralPage: View {
 	var body: some View {
 		@Bindable var model = model
 		Form {
+			if let r = model.revertAt {
+				Section {
+					LabeledContent("바꾼 규칙") {
+						HStack {
+							Text("\(r.formatted(date: .omitted, time: .shortened)) 에 되돌림").foregroundStyle(.orange).lineLimit(1).fixedSize()
+							Button("되돌리기") { model.revertChange() }
+							Button("유지") { model.keepChange() }.keyboardShortcut(.defaultAction)
+						}
+						.frame(maxWidth: .infinity, alignment: .trailing)
+					}
+				}
+			}
 			Section {
 				Toggle("막기", isOn: $model.enabled)
 				LabeledContent("상태") {
@@ -59,13 +72,21 @@ struct GeneralPage: View {
 			Section {
 				LabeledContent("root 도우미") {
 					HStack {
-						Text(model.helperInstalled ? "설치됨" : "설치 안 됨").foregroundStyle(.secondary).lineLimit(1).fixedSize()
-						Button("설치…") {}.disabled(true)
+						Text(helperText).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+						switch model.registration {
+						case .enabled:
+							Button("제거") { model.helperError = HelperClient.shared.uninstall(); refresh() }
+						case .requiresApproval:
+							Button("시스템 설정 열기") { SMAppService.openSystemSettingsLoginItems() }
+						default:
+							Button("설치…") { model.helperError = HelperClient.shared.install(); refresh() }
+						}
 					}
 					.frame(maxWidth: .infinity, alignment: .trailing)
 				}
+				if let e = model.helperError ?? model.helper?.lastError { Text(e).foregroundStyle(.red) }
 			} header: { Text("도우미") } footer: {
-				Text("pf 규칙을 넣고 빼는 일은 관리자 권한이 필요해 따로 된 도우미가 합니다. 처음 한 번 시스템 설정에서 허용하면 재시동 뒤에도 계속 돕니다. (다음 단계에서 붙입니다)")
+				Text("pf 규칙을 넣고 빼는 일은 관리자 권한이 필요해 따로 된 도우미가 합니다. 처음 한 번 시스템 설정 › 일반 › 로그인 항목 및 확장 에서 iGate 를 허용하면 재시동 뒤에도 계속 돕니다.")
 			}
 
 			Section {
@@ -92,6 +113,22 @@ struct GeneralPage: View {
 			} header: { Text("앱") }
 		}
 		.formStyle(.grouped)
+		.onAppear(perform: refresh)
+		// 시스템 설정에서 허용하고 돌아올 때
+		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+	}
+
+	private func refresh() { Task { await model.refresh(); StatusMenu.shared.refreshIcon() } }
+
+	private var helperText: String {
+		switch model.registration {
+		case .enabled:
+			guard let h = model.helper else { return "연결 안 됨" }
+			return h.active ? "켜짐 · 막는 중" : "켜짐"
+		case .requiresApproval: return "허용 필요"
+		case .notFound: return "앱 안에 없음"
+		default: return "설치 안 됨"
+		}
 	}
 
 	private var stateColor: Color {
@@ -99,7 +136,7 @@ struct GeneralPage: View {
 		case .on: .green
 		case .off: .gray
 		case .paused: .orange
-		case .needsHelper: .red
+		case .needsHelper, .error: .red
 		}
 	}
 }

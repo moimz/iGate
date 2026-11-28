@@ -1,0 +1,316 @@
+import Foundation
+
+// iGate root 도우미 (LaunchDaemon, SMAppService.daemon). 하는 일은 pf 규칙 넣고 빼기와 막은 기록(pflog) 읽기뿐.
+// 1단계 시험(Ai/iGate.md "1단계 시험 결과")에서 확인한 방법 그대로:
+//   - 시스템 기본 규칙에 anchor "com.apple/*" 가 이미 있어 com.apple/iGate 앵커만 넣으면 평가된다(/etc/pf.conf 안 건드림)
+//   - pfctl -E 가 준 토큰은 pfctl 이 끝나도 남는다 → 파일에 적어 두고 끌 때 pfctl -X 로 반납
+//   - 허용 목록은 table 만 바꿔도 바로 반영
+//   - 막은 기록은 pflog0 + tcpdump --immediate-mode (없으면 버퍼가 안 차 기록이 안 나온다)
+// 모든 상태는 메인 큐에서만 만진다.
+
+let anchor = "com.apple/iGate"
+let dir = URL(fileURLWithPath: "/Library/Application Support/iGate", isDirectory: true)
+let configURL = dir.appendingPathComponent("config.json")
+let tokenURL = dir.appendingPathComponent("pf-token")
+
+/// 늘 통과: 루프백 · 사설 · 링크 로컬 (앱 GateModel.alwaysAllow 와 같게)
+let lanTable = "127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, ::1, fe80::/10, fc00::/7"
+
+@discardableResult
+func run(_ path: String, _ args: [String], input: String? = nil) -> (Int32, String) {
+	let p = Process()
+	p.executableURL = URL(fileURLWithPath: path)
+	p.arguments = args
+	let out = Pipe()
+	p.standardOutput = out
+	p.standardError = out
+	let inPipe = Pipe()
+	if input != nil { p.standardInput = inPipe }
+	do { try p.run() } catch { return (-1, "\(error)") }
+	if let input {
+		inPipe.fileHandleForWriting.write(Data(input.utf8))
+		try? inPipe.fileHandleForWriting.close()
+	}
+	let data = out.fileHandleForReading.readDataToEndOfFile()
+	p.waitUntilExit()
+	let text = String(decoding: data, as: UTF8.self)
+		.split(separator: "\n").filter { !$0.contains("ALTQ") }.joined(separator: "\n")
+	return (p.terminationStatus, text)
+}
+@discardableResult func pfctl(_ args: String..., input: String? = nil) -> (Int32, String) { run("/sbin/pfctl", args, input: input) }
+@discardableResult func pfctlList(_ args: [String]) -> (Int32, String) { run("/sbin/pfctl", args) }
+
+func log(_ s: String) {
+	FileHandle.standardError.write(Data("\(Date().formatted(.iso8601)) \(s)\n".utf8))
+}
+
+final class Gate {
+	static let shared = Gate()
+
+	private(set) var config = GateConfig()
+	/// 되돌리기 대기: 이 시각까지 confirm 이 없으면 previous 로
+	private var previous: GateConfig?
+	private var revertAt: Date?
+	/// 지금 걸려 있는 규칙이 만든 것 (같으면 다시 안 넣는다)
+	private var appliedRules: String?
+	private var appliedTable: [String]?
+	private var lastError: String?
+	private var configured = false
+
+	private var tcpdump: Process?
+	private var blocked: [String: HelperStatus.Blocked] = [:]
+	/// 같은 접속의 SYN 재전송을 한 번으로 센다: "주소.포트" → 본 시각
+	private var recentSYN: [String: Date] = [:]
+
+	func start() {
+		try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+		// 앞 실행이 남긴 tcpdump (도우미가 갑자기 죽었을 때)
+		run("/usr/bin/pkill", ["-9", "-f", "tcpdump -l -n -e --immediate-mode -i pflog0"])
+		// 앞 실행(재시동 전 · 도우미 재시작)의 토큰. 재시동 뒤면 이미 없어 오류가 나도 괜찮다
+		releaseToken()
+		pfctl("-a", anchor, "-F", "all")
+		if let d = try? Data(contentsOf: configURL), let c = GateConfig.from(d) { config = c; configured = true }
+		log("시작: 켜짐=\(config.enabled) 허용 \(config.allow.count)개")
+		sync()
+		Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Gate.shared.tick() }
+	}
+
+	// MARK: XPC 에서
+
+	func apply(_ new: GateConfig, confirmWithin seconds: Int) -> String? {
+		if seconds > 0 {
+			// 이미 대기 중이면 처음 상태로 되돌리게 둔다 (연달아 바꿔도 마지막 확인된 상태로)
+			if previous == nil { previous = config }
+			revertAt = Date().addingTimeInterval(TimeInterval(seconds))
+		}
+		config = new
+		configured = true
+		save()
+		sync()
+		return lastError
+	}
+
+	func confirm() {
+		previous = nil
+		revertAt = nil
+		log("변경 유지")
+	}
+
+	func status() -> HelperStatus {
+		var s = HelperStatus()
+		s.active = appliedRules != nil
+		s.pfEnabled = pfctl("-s", "info").1.contains("Status: Enabled")
+		s.config = config
+		s.revertAt = revertAt
+		s.blocked = Array(blocked.values)
+		s.lastError = lastError
+		s.configured = configured
+		return s
+	}
+
+	func clearBlocked() { blocked = [:] }
+
+	// MARK: 적용
+
+	private func tick() {
+		if let r = revertAt, r <= Date(), let p = previous {
+			log("확인이 없어 되돌림")
+			config = p
+			previous = nil
+			revertAt = nil
+			save()
+		}
+		sync()
+		let cut = Date().addingTimeInterval(-120)
+		recentSYN = recentSYN.filter { $0.value > cut }
+	}
+
+	private func save() {
+		try? config.json().write(to: configURL, options: .atomic)
+	}
+
+	/// 지금 설정대로 pf 를 맞춘다 (잠깐 끄기 · 만료도 여기서 처리)
+	private func sync() {
+		if config.isActive() {
+			turnOn(config.liveAddresses())
+		} else if appliedRules != nil {
+			turnOff()
+		}
+	}
+
+	private func rules() -> String {
+		"""
+		table <igate_lan> const { \(lanTable) }
+		table <igate_allow> persist
+		pass in quick on lo0 all
+		pass in quick proto tcp from <igate_lan> to any
+		pass in quick proto tcp from <igate_allow> to any
+		block drop in log quick proto tcp from any to any flags S/SA
+		"""
+	}
+
+	private func turnOn(_ allow: [String]) {
+		if appliedRules == nil {
+			let (code, out) = pfctl("-E")
+			if let t = out.range(of: #"Token : (\d+)"#, options: .regularExpression).map({ String(out[$0]).replacingOccurrences(of: "Token : ", with: "") }) {
+				try? t.write(to: tokenURL, atomically: true, encoding: .utf8)
+			} else {
+				lastError = "pf 켜기 실패(\(code)): \(out)"
+				log(lastError!)
+				return
+			}
+			run("/sbin/ifconfig", ["pflog0", "create"])
+		}
+		let r = rules()
+		if r != appliedRules {
+			let (code, out) = pfctl("-a", anchor, "-f", "-", input: r)
+			guard code == 0 else {
+				lastError = "규칙 넣기 실패(\(code)): \(out)"
+				log(lastError!)
+				return
+			}
+			appliedRules = r
+			appliedTable = nil
+			log("규칙 넣음")
+		}
+		if allow != appliedTable {
+			let (code, out) = pfctlList(["-a", anchor, "-t", "igate_allow", "-T", "replace"] + allow)
+			if code != 0 {
+				lastError = "허용 목록 실패(\(code)): \(out)"
+				log(lastError!)
+				return
+			}
+			appliedTable = allow
+			log("허용 목록 \(allow.count)개")
+		}
+		lastError = nil
+		startTcpdump()
+	}
+
+	func turnOff() {
+		stopTcpdump()
+		pfctl("-a", anchor, "-F", "all")
+		releaseToken()
+		run("/sbin/ifconfig", ["pflog0", "destroy"])
+		appliedRules = nil
+		appliedTable = nil
+		lastError = nil
+		log("규칙 뺌")
+	}
+
+	private func releaseToken() {
+		guard let t = try? String(contentsOf: tokenURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return }
+		pfctl("-X", t)
+		try? FileManager.default.removeItem(at: tokenURL)
+	}
+
+	// MARK: 막은 기록 (pflog)
+
+	private func startTcpdump() {
+		guard tcpdump?.isRunning != true else { return }
+		let p = Process()
+		p.executableURL = URL(fileURLWithPath: "/usr/sbin/tcpdump")
+		p.arguments = ["-l", "-n", "-e", "--immediate-mode", "-i", "pflog0"]
+		let out = Pipe()
+		p.standardOutput = out
+		p.standardError = FileHandle.nullDevice
+		var buffer = Data()
+		out.fileHandleForReading.readabilityHandler = { h in
+			let chunk = h.availableData
+			guard !chunk.isEmpty else { h.readabilityHandler = nil; return }
+			buffer.append(chunk)
+			while let nl = buffer.firstIndex(of: 0x0A) {
+				let line = String(decoding: buffer[buffer.startIndex..<nl], as: UTF8.self)
+				buffer.removeSubrange(buffer.startIndex...nl)
+				DispatchQueue.main.async { Gate.shared.record(line) }
+			}
+		}
+		p.terminationHandler = { _ in
+			DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+				// 규칙이 걸려 있는데 tcpdump 가 죽었으면 다시 띄운다
+				if Gate.shared.appliedRules != nil { Gate.shared.startTcpdump() }
+			}
+		}
+		do { try p.run(); tcpdump = p } catch { log("tcpdump 실패: \(error)") }
+	}
+
+	func stopTcpdump() {
+		guard let p = tcpdump else { return }
+		tcpdump = nil
+		p.terminationHandler = nil
+		// SIGTERM 은 BPF 읽기에 걸려 안 먹을 수 있다(1단계 시험) → 바로 SIGKILL
+		kill(p.processIdentifier, SIGKILL)
+	}
+
+	/// "… rule 0.iGate.3/0(match): block in on en0: 203.0.113.5.62494 > 192.168.0.2.5999: Flags [S], …"
+	func record(_ line: String) {
+		guard line.contains(".iGate."), line.contains("block in on "),
+		      let colon = line.range(of: ": ", range: line.range(of: "block in on ")!.upperBound..<line.endIndex)
+		else { return }
+		let rest = line[colon.upperBound...]
+		let parts = rest.split(separator: " ", maxSplits: 3)
+		guard parts.count >= 3, parts[1] == ">" else { return }
+		let src = String(parts[0]), dst = String(parts[2].dropLast())   // dst 끝 ':' 빼기
+		guard let sDot = src.lastIndex(of: "."), let dDot = dst.lastIndex(of: "."), let port = Int(dst[dst.index(after: dDot)...]) else { return }
+		let ip = String(src[..<sDot])
+		let now = Date()
+		if let seen = recentSYN[src], now.timeIntervalSince(seen) < 120 { return }   // 같은 접속의 재전송
+		recentSYN[src] = now
+		var b = blocked[ip] ?? HelperStatus.Blocked(address: ip, first: now, last: now, ports: [], count: 0)
+		b.last = now
+		b.count += 1
+		if !b.ports.contains(port) { b.ports.append(port); b.ports.sort() }
+		blocked[ip] = b
+		// 너무 많아지면 오래된 것부터 버린다
+		if blocked.count > 5000 {
+			for k in blocked.values.sorted(by: { $0.last < $1.last }).prefix(1000).map(\.address) { blocked[k] = nil }
+		}
+	}
+}
+
+// MARK: - XPC
+
+final class Export: NSObject, IGateHelperProtocol {
+	func protocolVersion(reply: @escaping (Int) -> Void) { reply(HelperXPC.protocolVersion) }
+	func apply(_ config: Data, confirmWithin seconds: Int, reply: @escaping (String?) -> Void) {
+		guard let c = GateConfig.from(config) else { reply("설정을 읽지 못함"); return }
+		DispatchQueue.main.async { reply(Gate.shared.apply(c, confirmWithin: seconds)) }
+	}
+	func confirm(reply: @escaping () -> Void) {
+		DispatchQueue.main.async { Gate.shared.confirm(); reply() }
+	}
+	func status(reply: @escaping (Data) -> Void) {
+		DispatchQueue.main.async { reply(Gate.shared.status().json()) }
+	}
+	func clearBlocked(reply: @escaping () -> Void) {
+		DispatchQueue.main.async { Gate.shared.clearBlocked(); reply() }
+	}
+}
+
+final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
+	func listener(_ listener: NSXPCListener, shouldAcceptNewConnection c: NSXPCConnection) -> Bool {
+		c.setCodeSigningRequirement(HelperXPC.appRequirement)
+		c.exportedInterface = HelperXPC.interface()
+		c.exportedObject = Export()
+		c.resume()
+		return true
+	}
+}
+
+signal(SIGTERM, SIG_IGN)
+let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+termSource.setEventHandler {
+	// launchd 가 끝낼 때(도우미 끔 · 앱 지움 · 업데이트): 규칙을 뺀다(열린 쪽으로). 관리할 도우미 없이 규칙만 남아
+	// 계속 막히는 일이 없게. 업데이트 · 재시작이면 KeepAlive 로 곧 다시 떠 config.json 으로 다시 건다.
+	log("SIGTERM — 규칙 빼고 끝냄")
+	Gate.shared.turnOff()
+	exit(0)
+}
+termSource.resume()
+
+let delegate = ListenerDelegate()
+let listener = NSXPCListener(machServiceName: HelperXPC.machServiceName)
+listener.delegate = delegate
+listener.resume()
+Gate.shared.start()
+RunLoop.main.run()

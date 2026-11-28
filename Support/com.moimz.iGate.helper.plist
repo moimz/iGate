@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.moimz.iGate.helper</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/iGateHelper</string>
+	<key>MachServices</key>
+	<dict>
+		<key>com.moimz.iGate.helper</key>
+		<true/>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>com.moimz.iGate</string>
+	</array>
+	<key>StandardErrorPath</key>
+	<string>/Library/Application Support/iGate/helper.log</string>
+</dict>
+</plist>

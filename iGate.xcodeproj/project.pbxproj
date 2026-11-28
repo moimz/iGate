@@ -6,8 +6,50 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		E2000000000000000000001C /* iGateHelper in Copy Helper */ = {isa = PBXBuildFile; fileRef = E20000000000000000000010 /* iGateHelper */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		E2000000000000000000001F /* com.moimz.iGate.helper.plist in Copy LaunchDaemon */ = {isa = PBXBuildFile; fileRef = E2000000000000000000001D /* com.moimz.iGate.helper.plist */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		E20000000000000000000019 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E2000000000000000000000A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E20000000000000000000013;
+			remoteInfo = iGateHelper;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		E2000000000000000000001B /* Copy Helper */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/MacOS;
+			dstSubfolderSpec = 1;
+			files = (
+				E2000000000000000000001C /* iGateHelper in Copy Helper */,
+			);
+			name = "Copy Helper";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E2000000000000000000001E /* Copy LaunchDaemon */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Library/LaunchDaemons;
+			dstSubfolderSpec = 1;
+			files = (
+				E2000000000000000000001F /* com.moimz.iGate.helper.plist in Copy LaunchDaemon */,
+			);
+			name = "Copy LaunchDaemon";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		E20000000000000000000001 /* iGate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = iGate.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E20000000000000000000010 /* iGateHelper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = iGateHelper; sourceTree = BUILT_PRODUCTS_DIR; };
+		E2000000000000000000001D /* com.moimz.iGate.helper.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.moimz.iGate.helper.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +58,27 @@
 			path = iGate;
 			sourceTree = "<group>";
 		};
+		E20000000000000000000011 /* iGateHelper */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = iGateHelper;
+			sourceTree = "<group>";
+		};
+		E20000000000000000000012 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		E20000000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E20000000000000000000018 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +92,9 @@
 			isa = PBXGroup;
 			children = (
 				E20000000000000000000002 /* iGate */,
+				E20000000000000000000011 /* iGateHelper */,
+				E20000000000000000000012 /* Shared */,
+				E20000000000000000000020 /* Support */,
 				E20000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,8 +103,17 @@
 			isa = PBXGroup;
 			children = (
 				E20000000000000000000001 /* iGate.app */,
+				E20000000000000000000010 /* iGateHelper */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		E20000000000000000000020 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				E2000000000000000000001D /* com.moimz.iGate.helper.plist */,
+			);
+			path = Support;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -55,19 +126,43 @@
 				E20000000000000000000008 /* Sources */,
 				E20000000000000000000003 /* Frameworks */,
 				E20000000000000000000009 /* Resources */,
+				E2000000000000000000001B /* Copy Helper */,
+				E2000000000000000000001E /* Copy LaunchDaemon */,
 				E20000000000000000000024 /* Stamp Commit */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E2000000000000000000001A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E20000000000000000000002 /* iGate */,
+				E20000000000000000000012 /* Shared */,
+			);
+			name = iGate;
+			productName = iGate;
+			productReference = E20000000000000000000001 /* iGate.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E20000000000000000000013 /* iGateHelper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E20000000000000000000014 /* Build configuration list for PBXNativeTarget "iGateHelper" */;
+			buildPhases = (
+				E20000000000000000000017 /* Sources */,
+				E20000000000000000000018 /* Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				E20000000000000000000002 /* iGate */,
+				E20000000000000000000011 /* iGateHelper */,
+				E20000000000000000000012 /* Shared */,
 			);
-			name = iGate;
-			productName = iGate;
-			productReference = E20000000000000000000001 /* iGate.app */;
-			productType = "com.apple.product-type.application";
+			name = iGateHelper;
+			productName = iGateHelper;
+			productReference = E20000000000000000000010 /* iGateHelper */;
+			productType = "com.apple.product-type.tool";
 		};
 /* End PBXNativeTarget section */
 
@@ -80,6 +175,9 @@
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					E20000000000000000000006 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					E20000000000000000000013 = {
 						CreatedOnToolsVersion = 27.2;
 					};
 				};
@@ -100,6 +198,7 @@
 			projectRoot = "";
 			targets = (
 				E20000000000000000000006 /* iGate */,
+				E20000000000000000000013 /* iGateHelper */,
 			);
 		};
 /* End PBXProject section */
@@ -141,7 +240,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E20000000000000000000017 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		E2000000000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E20000000000000000000013 /* iGateHelper */;
+			targetProxy = E20000000000000000000019 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		E2000000000000000000000C /* Debug */ = {
@@ -234,6 +348,44 @@
 			};
 			name = Release;
 		};
+		E20000000000000000000015 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = XSDBV8D2XL;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = iGateHelper;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.moimz.iGate.helper;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		E20000000000000000000016 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_STYLE = Automatic;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = XSDBV8D2XL;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = iGateHelper;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.moimz.iGate.helper;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -251,6 +403,15 @@
 			buildConfigurations = (
 				E2000000000000000000000C /* Debug */,
 				E2000000000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E20000000000000000000014 /* Build configuration list for PBXNativeTarget "iGateHelper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E20000000000000000000015 /* Debug */,
+				E20000000000000000000016 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
