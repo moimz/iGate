@@ -50,6 +50,7 @@
 		E20000000000000000000001 /* iGate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = iGate.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E20000000000000000000010 /* iGateHelper */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = iGateHelper; sourceTree = BUILT_PRODUCTS_DIR; };
 		E2000000000000000000001D /* com.moimz.iGate.helper.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = com.moimz.iGate.helper.plist; sourceTree = "<group>"; };
+		E20000000000000000000030 /* iGate.app (iOS) */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "iGate.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -66,6 +67,11 @@
 		E20000000000000000000012 /* Shared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Shared;
+			sourceTree = "<group>";
+		};
+		E20000000000000000000031 /* iGateIOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = iGateIOS;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -85,6 +91,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		E20000000000000000000033 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -94,6 +107,7 @@
 				E20000000000000000000002 /* iGate */,
 				E20000000000000000000011 /* iGateHelper */,
 				E20000000000000000000012 /* Shared */,
+				E20000000000000000000031 /* iGateIOS */,
 				E20000000000000000000020 /* Support */,
 				E20000000000000000000005 /* Products */,
 			);
@@ -104,6 +118,7 @@
 			children = (
 				E20000000000000000000001 /* iGate.app */,
 				E20000000000000000000010 /* iGateHelper */,
+				E20000000000000000000030 /* iGate.app (iOS) */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -164,6 +179,26 @@
 			productReference = E20000000000000000000010 /* iGateHelper */;
 			productType = "com.apple.product-type.tool";
 		};
+		E20000000000000000000032 /* iGateIOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E20000000000000000000034 /* Build configuration list for PBXNativeTarget "iGateIOS" */;
+			buildPhases = (
+				E20000000000000000000037 /* Sources */,
+				E20000000000000000000033 /* Frameworks */,
+				E20000000000000000000038 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				E20000000000000000000031 /* iGateIOS */,
+			);
+			name = iGateIOS;
+			productName = iGate;
+			productReference = E20000000000000000000030 /* iGate.app (iOS) */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -178,6 +213,9 @@
 						CreatedOnToolsVersion = 27.2;
 					};
 					E20000000000000000000013 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					E20000000000000000000032 = {
 						CreatedOnToolsVersion = 27.2;
 					};
 				};
@@ -199,12 +237,20 @@
 			targets = (
 				E20000000000000000000006 /* iGate */,
 				E20000000000000000000013 /* iGateHelper */,
+				E20000000000000000000032 /* iGateIOS */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		E20000000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E20000000000000000000038 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -241,6 +287,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		E20000000000000000000017 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E20000000000000000000037 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -392,6 +445,64 @@
 			};
 			name = Release;
 		};
+		E20000000000000000000035 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Support/iGateIOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = XSDBV8D2XL;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = iGate;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.moimz.iGate.ios;
+				PRODUCT_NAME = iGate;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E20000000000000000000036 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Support/iGateIOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = XSDBV8D2XL;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = iGate;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.moimz.iGate.ios;
+				PRODUCT_NAME = iGate;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -418,6 +529,15 @@
 			buildConfigurations = (
 				E20000000000000000000015 /* Debug */,
 				E20000000000000000000016 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E20000000000000000000034 /* Build configuration list for PBXNativeTarget "iGateIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E20000000000000000000035 /* Debug */,
+				E20000000000000000000036 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

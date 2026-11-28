@@ -22,6 +22,12 @@
 
 허용 목록은 iCloud(CloudKit 개인 DB, `iCloud.com.moimz.iGate`)에 하나로 두고 같은 Apple ID 의 모든 Mac 이 같이 쓴다. 각 Mac 은 자기 상태(차단 상태 · 공인 IP · 오늘 차단 수)를 올리고, 아이폰 앱이 보내는 명령(차단 끄기 · 켜기 · 일시정지)을 30초 안에 받아 적용한다. 설정 › 일반 › 에이전트 칸에 동기화 상태.
 
+## 아이폰 · 아이패드 앱
+
+- Mac 마다 차단 상태 · 오늘 차단 수 · 공인 IP · 마지막 보고, [끄기] [일시정지] [차단 켜기]. 보낸 명령이 Mac 에 반영되면 "반영됨".
+- 허용 목록 보기 · 지우기(밀어서), **지금 내 IP 허용**(이 아이폰이 붙은 망의 공인 IP), 주소 직접 넣기.
+- 운영 환경 iCloud 를 쓴다(개발용으로 설치해도 `icloud-container-environment = Production`, Developer ID Mac 과 같은 저장소).
+
 ## 요구 사항
 
-macOS 26 이상, Apple Silicon.
+macOS 26 이상, Apple Silicon. 아이폰 · 아이패드 앱은 iOS 26 이상.
