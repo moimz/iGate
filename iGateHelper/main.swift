@@ -48,9 +48,6 @@ final class Gate {
 	static let shared = Gate()
 
 	private(set) var config = GateConfig()
-	/// 되돌리기 대기: 이 시각까지 confirm 이 없으면 previous 로
-	private var previous: GateConfig?
-	private var revertAt: Date?
 	/// 지금 걸려 있는 규칙이 만든 것 (같으면 다시 안 넣는다)
 	private var appliedRules: String?
 	private var appliedTable: [String]?
@@ -93,12 +90,7 @@ final class Gate {
 
 	// MARK: XPC 에서
 
-	func apply(_ new: GateConfig, confirmWithin seconds: Int) -> String? {
-		if seconds > 0 {
-			// 이미 대기 중이면 처음 상태로 되돌리게 둔다 (연달아 바꿔도 마지막 확인된 상태로)
-			if previous == nil { previous = config }
-			revertAt = Date().addingTimeInterval(TimeInterval(seconds))
-		}
+	func apply(_ new: GateConfig) -> String? {
 		config = new
 		configured = true
 		save()
@@ -106,18 +98,11 @@ final class Gate {
 		return lastError
 	}
 
-	func confirm() {
-		previous = nil
-		revertAt = nil
-		log("변경 유지")
-	}
-
 	func status() -> HelperStatus {
 		var s = HelperStatus()
 		s.active = appliedRules != nil
 		s.pfEnabled = pfctl("-s", "info").1.contains("Status: Enabled")
 		s.config = config
-		s.revertAt = revertAt
 		s.blocked = Array(blocked.values)
 		s.lastError = lastError
 		s.configured = configured
@@ -163,13 +148,6 @@ final class Gate {
 			log("실행 파일이 바뀜 — 규칙은 두고 다시 뜸")
 			stopTcpdump()
 			exit(0)
-		}
-		if let r = revertAt, r <= Date(), let p = previous {
-			log("확인이 없어 되돌림")
-			config = p
-			previous = nil
-			revertAt = nil
-			save()
 		}
 		sync()
 		let cut = Date().addingTimeInterval(-120)
@@ -325,12 +303,9 @@ final class Gate {
 
 final class Export: NSObject, IGateHelperProtocol {
 	func protocolVersion(reply: @escaping (Int) -> Void) { reply(HelperXPC.protocolVersion) }
-	func apply(_ config: Data, confirmWithin seconds: Int, reply: @escaping (String?) -> Void) {
+	func apply(_ config: Data, reply: @escaping (String?) -> Void) {
 		guard let c = GateConfig.from(config) else { reply("설정을 읽지 못함"); return }
-		DispatchQueue.main.async { reply(Gate.shared.apply(c, confirmWithin: seconds)) }
-	}
-	func confirm(reply: @escaping () -> Void) {
-		DispatchQueue.main.async { Gate.shared.confirm(); reply() }
+		DispatchQueue.main.async { reply(Gate.shared.apply(c)) }
 	}
 	func status(reply: @escaping (Data) -> Void) {
 		DispatchQueue.main.async { reply(Gate.shared.status().json()) }

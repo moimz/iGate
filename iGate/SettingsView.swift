@@ -63,18 +63,6 @@ struct GeneralPage: View {
 	var body: some View {
 		@Bindable var model = model
 		Form {
-			if let r = model.revertAt {
-				Section {
-					LabeledContent("바꾼 규칙") {
-						HStack {
-							Text("\(r.formatted(date: .omitted, time: .shortened)) 에 되돌림").foregroundStyle(.orange).lineLimit(1).fixedSize()
-							Button("되돌리기") { model.revertChange() }
-							Button("유지") { model.keepChange() }.keyboardShortcut(.defaultAction)
-						}
-						.frame(maxWidth: .infinity, alignment: .trailing)
-					}
-				}
-			}
 			Section {
 				Toggle("로그인 시 실행", isOn: $loginOn)
 					.onChange(of: loginOn) { _, on in
@@ -122,17 +110,6 @@ struct GeneralPage: View {
 				if let e = model.helperError ?? model.helper?.lastError { Text(e).foregroundStyle(.red) }
 			} header: { Text("에이전트") } footer: {
 				Text("Mac 의 기본 방화벽 설정을 제어하기 위해서 관리자 권한을 가진 에이전트가 필요합니다.\n설치 버튼을 눌러 관리자 에이전트를 설치하고, 처음 한 번 시스템 설정 › 일반 › 로그인 항목 및 확장 에서 iGate 를 허용하면 설치가 완료됩니다.")
-			}
-
-			Section {
-				Picker("확인 없으면 되돌리기", selection: $model.revertMinutes) {
-					Text("안 함").tag(0)
-					Text("2분").tag(2)
-					Text("5분").tag(5)
-					Text("10분").tag(10)
-				}
-			} header: { Text("안전장치") } footer: {
-				Text("규칙을 바꾼 뒤 이 시간 안에 \"유지\" 를 누르지 않으면 바꾸기 전으로 되돌립니다. 원격에서 잘못 바꿔 못 들어오는 일을 막습니다.")
 			}
 
 			Section {

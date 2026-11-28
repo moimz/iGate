@@ -15,19 +15,17 @@ struct BlockedSource: Identifiable, Hashable {
 }
 
 /// 앱 전체 상태. **앱이 기준**이다: 바꿀 때 도우미에 넘기고, 15초마다 받아 다르면 다시 넘긴다
-/// (도우미가 다시 떠 앱을 기다리는 경우 등). 단 도우미가 "유지" 없어 되돌렸을 때만 도우미 쪽을 받아들인다.
+/// (도우미가 다시 떠 앱을 기다리는 경우 등).
 /// 막기는 앱이 떠 있을 때만 된다(도우미가 앱 연결을 본다). 앱이 뜰 때 막기는 "앱 실행 시 자동으로 막기" 로 정한다 (사용자 2026-11-29).
 @MainActor @Observable
 final class GateModel {
 	static let shared = GateModel()
 
 	/// 막기 켜짐 (사용자가 켠 상태. 잠깐 끄기 중이어도 true)
-	var enabled: Bool { didSet { changed(confirm: enabled && !oldValue) } }
+	var enabled: Bool { didSet { changed() } }
 	/// 잠깐 끄기 끝나는 시각. nil = 잠깐 끄기 아님, .distantFuture = 다시 켤 때까지
-	var pausedUntil: Date? { didSet { changed(confirm: enabled && pausedUntil == nil && (oldValue.map { $0 > Date() } ?? false)) } }
-	var allow: [AllowEntry] { didSet { changed(confirm: Set(allow.map(\.address)) != Set(oldValue.map(\.address)) && !Set(oldValue.map(\.address)).isSubset(of: Set(allow.map(\.address)))) } }
-	/// 적용 뒤 이 시간 안에 "유지" 가 없으면 되돌리기 (분, 0 = 안 함)
-	var revertMinutes: Int { didSet { save() } }
+	var pausedUntil: Date? { didSet { changed() } }
+	var allow: [AllowEntry] { didSet { changed() } }
 	/// 앱이 뜰 때(로그인 · 직접 실행 모두) 막기를 켠다. 끄면 뜰 때 막기를 끈다 — 지난 막기 상태는 이어지지 않는다
 	var autoBlock: Bool { didSet { save() } }
 	var externalIP: String?
@@ -39,8 +37,6 @@ final class GateModel {
 	var helper: HelperStatus?
 	var helperError: String?
 	var helperInstalled: Bool { registration == .enabled && helper != nil }
-	/// 이 시각까지 "유지" 를 안 누르면 도우미가 되돌린다
-	var revertAt: Date? { helper?.revertAt }
 	var blocked: [BlockedSource] {
 		(helper?.blocked ?? []).map { BlockedSource(address: $0.address, first: $0.first, last: $0.last, ports: $0.ports, count: $0.count) }
 	}
@@ -74,13 +70,10 @@ final class GateModel {
 	/// 도우미 설정을 받아 맞추는 중 (넘기지 않는다)
 	private var adopting = false
 	private var pushing = false
-	/// "되돌리기" 를 누르면 넘길, 바꾸기 전 설정
-	private var beforeChange: GateConfig?
 
 	private init() {
 		enabled = defaults.object(forKey: "enabled") as? Bool ?? false
 		pausedUntil = defaults.object(forKey: "pausedUntil") as? Date
-		revertMinutes = defaults.object(forKey: "revertMinutes") as? Int ?? 5
 		autoBlock = defaults.object(forKey: "autoBlock") as? Bool ?? true
 		allow = defaults.data(forKey: "allow").flatMap { [AllowEntry].from($0) } ?? []
 		loading = false
@@ -90,33 +83,29 @@ final class GateModel {
 		guard !loading else { return }
 		defaults.set(enabled, forKey: "enabled")
 		defaults.set(pausedUntil, forKey: "pausedUntil")
-		defaults.set(revertMinutes, forKey: "revertMinutes")
 		defaults.set(autoBlock, forKey: "autoBlock")
 		defaults.set(allow.json(), forKey: "allow")
 	}
 
-	/// 사용자가 바꿈 → 저장하고 도우미에 넘긴다. confirm: 들어올 길이 줄어드는 변경(켜기 · 다시 켜기 · 허용 빼기)
-	private func changed(confirm: Bool) {
+	/// 사용자가 바꿈 → 저장하고 도우미에 넘긴다
+	private func changed() {
 		guard !loading, !adopting else { return }
 		save()
-		push(confirm: confirm)
+		push()
 	}
 
-	private func push(confirm: Bool) {
+	private func push() {
 		guard registration == .enabled else { return }
-		let wantConfirm = confirm && revertMinutes > 0
-		if wantConfirm, beforeChange == nil { beforeChange = helper?.config }
 		let c = config
 		pushing = true
 		Task {
-			helperError = await HelperClient.shared.apply(c, confirmWithin: wantConfirm ? revertMinutes * 60 : 0)
+			helperError = await HelperClient.shared.apply(c)
 			pushing = false
 			await refresh()
-			if wantConfirm { askConfirm() }
 		}
 	}
 
-	/// 앱이 뜰 때 한 번: 막기를 "앱 실행 시 자동으로 막기" 대로 정하고(잠깐 끄기는 풂) 유지 확인 없이 넘긴다
+	/// 앱이 뜰 때 한 번: 막기를 "앱 실행 시 자동으로 막기" 대로 정하고(잠깐 끄기는 풂) 넘긴다
 	func launched() {
 		registration = HelperClient.shared.registration
 		adopting = true
@@ -124,57 +113,16 @@ final class GateModel {
 		pausedUntil = nil
 		adopting = false
 		save()
-		push(confirm: false)
+		push()
 	}
 
-	/// 도우미 상태를 받아 온다. 설정이 다르면 앱 것을 다시 넘긴다 — 도우미가 "유지" 없어 되돌린 경우만 그쪽을 받아들인다
+	/// 도우미 상태를 받아 온다. 설정이 다르면 앱 것을 다시 넘긴다
 	func refresh() async {
 		registration = HelperClient.shared.registration
 		let s = await HelperClient.shared.status()
 		helper = s
 		guard let s, !pushing else { return }
-		if s.config != config {
-			if beforeChange != nil && s.revertAt == nil {
-				adopting = true
-				enabled = s.config.enabled
-				pausedUntil = s.config.pausedUntil
-				allow = s.config.allow
-				adopting = false
-				save()
-			} else {
-				push(confirm: false)
-			}
-		}
-		if s.revertAt == nil { beforeChange = nil }
-	}
-
-	// MARK: 유지 · 되돌리기
-
-	func keepChange() {
-		beforeChange = nil
-		Task { await HelperClient.shared.confirm(); await refresh() }
-	}
-
-	func revertChange() {
-		guard let b = beforeChange else { return }
-		beforeChange = nil
-		Task {
-			await HelperClient.shared.confirm()
-			helperError = await HelperClient.shared.apply(b, confirmWithin: 0)
-			await refresh()
-		}
-	}
-
-	private func askConfirm() {
-		guard revertAt != nil else { return }
-		let a = NSAlert()
-		a.messageText = "바꾼 규칙을 유지할까요?"
-		a.informativeText = "\(revertMinutes)분 안에 \"유지\" 를 누르지 않으면 바꾸기 전으로 되돌립니다.\n밖에서 접속해 있다면 접속이 그대로인지 확인한 뒤 누르세요."
-		a.addButton(withTitle: "유지")
-		let back = a.addButton(withTitle: "되돌리기")
-		back.keyEquivalent = "\u{1b}"
-		NSApp.activate()
-		if a.runModal() == .alertFirstButtonReturn { keepChange() } else { revertChange() }
+		if s.config != config { push() }
 	}
 
 	// MARK: 잠깐 끄기

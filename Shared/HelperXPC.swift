@@ -7,7 +7,7 @@ enum HelperXPC {
 	static let machServiceName = "com.moimz.iGate.helper"
 	static let plistName = "com.moimz.iGate.helper.plist"
 	/// 앱이 기대하는 도우미 약속 판. 약속을 바꾸면 올린다 → 앱이 옛 도우미를 보면 다시 띄우게 한다.
-	static let protocolVersion = 1
+	static let protocolVersion = 2
 
 	/// 우리 팀(XSDBV8D2XL)이 서명한 상대만 받는다. 도우미는 앱만, 앱은 도우미만 상대한다. (iNAS 와 같은 모양)
 	static let appRequirement = requirement("com.moimz.iGate")
@@ -22,10 +22,9 @@ enum HelperXPC {
 /// 앱 → 도우미. 값은 JSON(GateConfig · HelperStatus)으로 주고받는다.
 @objc protocol IGateHelperProtocol {
 	func protocolVersion(reply: @escaping (Int) -> Void)
-	/// 설정을 적용한다. confirmWithin > 0 이면 그 초 안에 confirm 이 안 오면 바로 앞 설정으로 되돌린다. 오류 글 또는 nil.
-	func apply(_ config: Data, confirmWithin seconds: Int, reply: @escaping (String?) -> Void)
-	/// 되돌리기 대기 중인 변경을 유지한다
-	func confirm(reply: @escaping () -> Void)
+	/// 설정을 적용한다. 오류 글 또는 nil.
+	/// (되돌리기 안전장치는 뺐다 — 원격에서 켜도 이미 붙은 연결은 안 끊겨 "유지" 를 누르게 되니 소용없었다. 사용자 2026-11-29)
+	func apply(_ config: Data, reply: @escaping (String?) -> Void)
 	/// 지금 상태 (HelperStatus JSON)
 	func status(reply: @escaping (Data) -> Void)
 	/// 막은 기록을 비운다
@@ -68,8 +67,6 @@ struct HelperStatus: Codable {
 	var active = false
 	var pfEnabled = false
 	var config = GateConfig()
-	/// 이 시각까지 confirm 이 없으면 되돌린다
-	var revertAt: Date?
 	var blocked: [Blocked] = []
 	var lastError: String?
 	/// 앱에서 설정을 받은 적이 있음 (config.json 이 있음). false 면 앱이 자기 설정을 넘긴다

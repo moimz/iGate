@@ -70,19 +70,12 @@ final class HelperClient {
 		}
 	}
 
-	func apply(_ config: GateConfig, confirmWithin seconds: Int) async -> String? {
+	func apply(_ config: GateConfig) async -> String? {
 		guard service.status == .enabled else { return "관리자 에이전트가 없습니다" }
 		return await withCheckedContinuation { cont in
 			let once = Once<String?>(cont)
 			proxy { e in once.resume("관리자 에이전트에 닿지 못함: \(e.localizedDescription)") }?
-				.apply(config.json(), confirmWithin: seconds) { err in once.resume(err) }
-		}
-	}
-
-	func confirm() async {
-		await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-			let once = Once<Void>(cont)
-			proxy { _ in once.resume(()) }?.confirm { once.resume(()) }
+				.apply(config.json()) { err in once.resume(err) }
 		}
 	}
 

@@ -75,14 +75,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		refreshAll()   // 다음에 열 때 최신이 되게
 		menu.removeAllItems()
 
-		// 되돌리기 대기
-		if let r = m.revertAt {
-			let keep = action("바꾼 규칙 유지 — \(r.formatted(date: .omitted, time: .shortened)) 에 되돌림", #selector(keepChange))
-			menu.addItem(keep)
-			menu.addItem(action("지금 되돌리기", #selector(revertChange)))
-			menu.addItem(.separator())
-		}
-
 		// 상태 줄
 		let state = m.state
 		let dot: NSColor = switch state {
@@ -180,8 +172,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
 	// MARK: 동작
 
-	@objc private func keepChange() { GateModel.shared.keepChange() }
-	@objc private func revertChange() { GateModel.shared.revertChange() }
 	@objc private func copyIP() {
 		guard let ip = GateModel.shared.externalIP else { return }
 		NSPasteboard.general.clearContents()
