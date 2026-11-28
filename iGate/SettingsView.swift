@@ -1,3 +1,4 @@
+import AppKit
 import ServiceManagement
 import SwiftUI
 
@@ -18,7 +19,27 @@ struct SettingsView: View {
 				.tag("blocked")
 		}
 		.frame(width: 640, height: 460)
+		.background(SettingsWindowStyler())
 	}
+}
+
+/// 탭줄 뒤 띠와 그 아래 구분선이 늘 보이게 (Ai.md 11번 "설정 창 공통", iSQL 것 그대로).
+/// 맥 26 SwiftUI 설정 창은 내용이 탭줄 밑까지 깔려(fullSizeContentView) 마우스를 올리거나 창이 비활성일 때만 띠가 보였다
+struct SettingsWindowStyler: NSViewRepresentable {
+	final class Probe: NSView {
+		override func viewDidMoveToWindow() {
+			super.viewDidMoveToWindow()
+			guard let w = window else { return }
+			DispatchQueue.main.async {
+				w.styleMask.remove(.fullSizeContentView)
+				w.titlebarAppearsTransparent = false
+				w.titlebarSeparatorStyle = .line
+				w.toolbarStyle = .preference
+			}
+		}
+	}
+	func makeNSView(context: Context) -> Probe { Probe() }
+	func updateNSView(_ v: Probe, context: Context) {}
 }
 
 /// 메뉴 막대에서 설정 창의 특정 화면을 열 때
@@ -75,11 +96,11 @@ struct GeneralPage: View {
 					Text(model.externalIP ?? "확인 중…").foregroundStyle(.secondary).textSelection(.enabled)
 				}
 			} header: { Text("방화벽") } footer: {
-				Text("막기는 iGate 가 떠 있을 때만 됩니다. 로그인 시 실행을 끄면 메뉴 막대에 안 보이고 막지도 않습니다. iGate 가 뜰 때(로그인 · 직접 실행) 막기는 \"앱 실행 시 자동으로 막기\" 대로 켜지거나 꺼집니다.\n막는 동안 허용 목록과 LAN 에서 오는 연결만 들여보내고, 나머지 새로 들어오는 연결은 모두 버립니다. 이 Mac 에서 나가는 연결과 그 응답은 막지 않습니다.")
+				Text("허용 목록에 등록되지 않은 IP 에서 이 Mac 으로 접속하는 모든 연결을 차단합니다.")
 			}
 
 			Section {
-				LabeledContent("root 도우미") {
+				LabeledContent("관리자 에이전트") {
 					HStack {
 						// 켜짐 초록 · 꺼짐 빨강 (사용자 2026-11-29)
 						Circle().fill(model.registration == .enabled ? Color.green : Color.red).frame(width: 8, height: 8)
@@ -99,8 +120,8 @@ struct GeneralPage: View {
 					.frame(maxWidth: .infinity, alignment: .trailing)
 				}
 				if let e = model.helperError ?? model.helper?.lastError { Text(e).foregroundStyle(.red) }
-			} header: { Text("도우미") } footer: {
-				Text("pf 규칙을 넣고 빼는 일은 관리자 권한이 필요해 따로 된 도우미가 합니다. 처음 한 번 시스템 설정 › 일반 › 로그인 항목 및 확장 에서 iGate 를 허용하면 재시동 뒤에도 계속 돕니다.")
+			} header: { Text("에이전트") } footer: {
+				Text("Mac 의 기본 방화벽 설정을 제어하기 위해서 관리자 권한을 가진 에이전트가 필요합니다.\n설치 버튼을 눌러 관리자 에이전트를 설치하고, 처음 한 번 시스템 설정 › 일반 › 로그인 항목 및 확장 에서 iGate 를 허용하면 설치가 완료됩니다.")
 			}
 
 			Section {
@@ -267,7 +288,7 @@ struct BlockLogPage: View {
 			}
 			.overlay {
 				if model.blocked.isEmpty {
-					Text(model.helperInstalled ? "아직 막은 연결이 없습니다." : "root 도우미가 붙으면 막은 연결이 IP 별로 여기 쌓입니다.")
+					Text(model.helperInstalled ? "아직 막은 연결이 없습니다." : "관리자 에이전트를 설치하면 막은 연결이 IP 별로 여기 쌓입니다.")
 						.foregroundStyle(.secondary)
 				}
 			}

@@ -26,7 +26,7 @@ final class HelperClient {
 
 	/// 등록하고, 허용이 필요하면 시스템 설정을 연다. 오류 글 또는 nil
 	func install() -> String? {
-		guard Self.isDeveloperIDSigned() else { return "개발 빌드에서는 도우미를 등록하지 않습니다 (Developer ID 로 설치한 앱에서)" }
+		guard Self.isDeveloperIDSigned() else { return "개발 빌드에서는 관리자 에이전트를 등록하지 않습니다 (Developer ID 로 설치한 앱에서)" }
 		do {
 			try service.register()
 		} catch {
@@ -71,10 +71,10 @@ final class HelperClient {
 	}
 
 	func apply(_ config: GateConfig, confirmWithin seconds: Int) async -> String? {
-		guard service.status == .enabled else { return "도우미가 없습니다" }
+		guard service.status == .enabled else { return "관리자 에이전트가 없습니다" }
 		return await withCheckedContinuation { cont in
 			let once = Once<String?>(cont)
-			proxy { e in once.resume("도우미에 닿지 못함: \(e.localizedDescription)") }?
+			proxy { e in once.resume("관리자 에이전트에 닿지 못함: \(e.localizedDescription)") }?
 				.apply(config.json(), confirmWithin: seconds) { err in once.resume(err) }
 		}
 	}

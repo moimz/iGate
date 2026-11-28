@@ -62,7 +62,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		case .paused:
 			guard let until = GateModel.shared.pausedUntil, until != .distantFuture else { return "잠깐 꺼짐" }
 			return "잠깐 꺼짐 · \(until.formatted(date: .omitted, time: .shortened)) 까지"
-		case .needsHelper: return "도우미 설치 필요"
+		case .needsHelper: return "관리자 에이전트 설치 필요"
 		case .error: return "규칙을 걸지 못함"
 		}
 	}
@@ -125,7 +125,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		menu.addItem(NSMenuItem.sectionHeader(title: "최근 막은 IP"))
 		let recent = m.blocked.sorted { $0.last > $1.last }.prefix(5)
 		if recent.isEmpty {
-			menu.addItem(info(m.helperInstalled ? "없음" : "도우미가 없어 아직 기록이 없습니다", dim: true))
+			menu.addItem(info(m.helperInstalled ? "없음" : "관리자 에이전트가 없어 아직 기록이 없습니다", dim: true))
 		} else {
 			for b in recent {
 				let it = action("\(b.address)  ·  \(b.count.formatted())번", #selector(allowBlocked(_:)))
