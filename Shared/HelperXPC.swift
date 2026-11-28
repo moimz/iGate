@@ -89,3 +89,44 @@ extension Encodable {
 extension Decodable {
 	static func from(_ data: Data) -> Self? { try? JSONDecoder().decode(Self.self, from: data) }
 }
+
+/// 이 Mac 이 지금 붙어 있는 망(서브넷). 사설 대역이 아니어도 같은 망이면 LAN 으로 본다
+/// (회사망처럼 공인 IP 를 바로 받는 맥에서 같은 망 기기의 mDNS · NetBIOS 가 막혔다, 맥북 2026-11-29).
+/// 이더넷 · 와이파이(en*) · bridge 만, VPN(utun 등)은 뺀다. 너무 넓은 망(IPv4 /16 · IPv6 /48 보다 넓음)은 넣지 않는다.
+enum LocalNetworks {
+	static func current() -> [String] {
+		var out = Set<String>()
+		var head: UnsafeMutablePointer<ifaddrs>?
+		guard getifaddrs(&head) == 0, let first = head else { return [] }
+		defer { freeifaddrs(head) }
+		var p: UnsafeMutablePointer<ifaddrs>? = first
+		while let i = p {
+			defer { p = i.pointee.ifa_next }
+			let name = String(cString: i.pointee.ifa_name)
+			guard name.hasPrefix("en") || name.hasPrefix("bridge"),
+			      i.pointee.ifa_flags & UInt32(IFF_UP) != 0,
+			      let addr = i.pointee.ifa_addr, let mask = i.pointee.ifa_netmask else { continue }
+			if addr.pointee.sa_family == UInt8(AF_INET) {
+				let a = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
+				let m = mask.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
+				let bits = m.nonzeroBitCount
+				guard bits >= 16, bits < 32 else { continue }
+				let net = a & m
+				out.insert("\(net >> 24).\(net >> 16 & 255).\(net >> 8 & 255).\(net & 255)/\(bits)")
+			} else if addr.pointee.sa_family == UInt8(AF_INET6) {
+				var a = addr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr }
+				let m = mask.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr }
+				let mb = withUnsafeBytes(of: m) { Array($0) }
+				let bits = mb.reduce(0) { $0 + $1.nonzeroBitCount }
+				let (b0, b1) = withUnsafeBytes(of: a) { ($0[0], $0[1]) }
+				// 링크 로컬(fe80::/10)은 이미 항상 허용, 너무 넓은 망은 뺀다
+				guard bits >= 48, bits < 128, !(b0 == 0xFE && b1 & 0xC0 == 0x80) else { continue }
+				withUnsafeMutableBytes(of: &a) { b in for k in 0..<16 { b[k] &= mb[k] } }
+				var buf = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+				guard inet_ntop(AF_INET6, &a, &buf, socklen_t(buf.count)) != nil else { continue }
+				out.insert("\(String(cString: buf))/\(bits)")
+			}
+		}
+		return out.sorted()
+	}
+}

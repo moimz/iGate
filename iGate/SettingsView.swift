@@ -180,10 +180,10 @@ struct AllowListPage: View {
 			Divider()
 			VStack(alignment: .leading, spacing: 4) {
 				Text("항상 허용하는 IP 대역").font(.headline)
-				ForEach(GateModel.alwaysAllow, id: \.0) { name, addr in
+				ForEach(GateModel.alwaysAllow + [("이 Mac 이 붙은 망", LocalNetworks.current().joined(separator: ", "))], id: \.0) { name, addr in
 					HStack {
-						Text(name).frame(width: 120, alignment: .leading)
-						Text(addr).foregroundStyle(.secondary).monospacedDigit()
+						Text(name).frame(width: 150, alignment: .leading)
+						Text(addr.isEmpty ? "없음" : addr).foregroundStyle(.secondary).monospacedDigit()
 					}
 				}
 			}

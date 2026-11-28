@@ -53,6 +53,8 @@ final class Gate {
 	/// 지금 걸려 있는 규칙이 만든 것 (같으면 다시 안 넣는다)
 	private var appliedRules: String?
 	private var appliedTable: [String]?
+	/// igate_lan 에 넣은 이 Mac 의 망 (와이파이를 바꾸면 5초 안에 다시 넣는다)
+	private var appliedNets: [String]?
 	private var lastError: String?
 	private var configured = false
 	/// 지금 붙어 있는 앱 연결 수. **막기는 앱이 떠 있을 때만** (사용자 2026-11-29): 부팅 때 · 앱을 끄면 안 막는다.
@@ -190,16 +192,21 @@ final class Gate {
 
 	private func rules() -> String {
 		"""
-		table <igate_lan> const { \(lanTable) }
+		table <igate_lan> persist { \(lanTable) }
 		table <igate_allow> persist
 		pass in quick on lo0 all
 		pass out quick proto udp all keep state (udp.multiple 300, udp.single 120)
+		pass in quick proto udp from any port 67 to any port 68
+		pass in quick proto udp from any port 547 to any port 546
+		pass in quick from any to { 224.0.0.0/4, 255.255.255.255, ff00::/8 }
 		pass in quick from <igate_lan> to any
 		pass in quick from <igate_allow> to any
 		block drop in log quick proto tcp from any to any flags S/SA
 		block drop in log quick proto udp from any to any
 
 		"""
+		// DHCP(67 → 68) · DHCPv6(547 → 546) 응답은 늘 통과: IP 를 받기 전이라 상태도 없고 같은 망인지도 모른다 — 막으면 새 와이파이에서 IP 를 못 받는다.
+		// 멀티캐스트 · 브로드캐스트(mDNS · Bonjour · NetBIOS)는 같은 망 안에서만 오가니 통과. 같은 망(서브넷)은 igate_lan 에 넣는다(applyLocalNets).
 		// UDP 는 연결 표시(SYN)가 없어 들어오는 건 다 막고, 이 Mac 이 먼저 보낸 UDP 만 상태(keep state)로 응답을 들인다
 		// (DNS · NTP · QUIC · iVNC 고성능 영상 등). 상태는 오가면 5분 · 한쪽만이면 2분 유지 — 기본 60초면 쉬던 QUIC(애플 443)의
 		// 늦은 응답이 새 연결로 보여 차단됐다 (2026-11-29 차단 기록에 17.248.221.68 → 56426). 허용 · LAN 은 TCP · UDP 모두 통과 (사용자 2026-11-29 UDP 도 차단)
@@ -228,6 +235,7 @@ final class Gate {
 			}
 			appliedRules = r
 			appliedTable = nil
+			appliedNets = nil
 			log("규칙 넣음")
 		}
 		if allow != appliedTable {
@@ -240,8 +248,18 @@ final class Gate {
 			appliedTable = allow
 			log("허용 목록 \(allow.count)개")
 		}
+		applyLocalNets()
 		lastError = nil
 		startTcpdump()
+	}
+
+	/// 고정 LAN 대역 + 지금 붙은 망(LocalNetworks) 을 igate_lan 에
+	private func applyLocalNets() {
+		let nets = LocalNetworks.current()
+		guard nets != appliedNets else { return }
+		let fixed = lanTable.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+		let (code, out) = pfctlList(["-a", anchor, "-t", "igate_lan", "-T", "replace"] + fixed + nets)
+		if code == 0 { appliedNets = nets; log("같은 망: \(nets.joined(separator: " "))") } else { log("같은 망 넣기 실패: \(out)") }
 	}
 
 	func turnOff() {
@@ -251,6 +269,7 @@ final class Gate {
 		run("/sbin/ifconfig", ["pflog0", "destroy"])
 		appliedRules = nil
 		appliedTable = nil
+		appliedNets = nil
 		lastError = nil
 		log("규칙 뺌")
 	}

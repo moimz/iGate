@@ -57,6 +57,7 @@ final class GateModel {
 		("사설 대역 (LAN)", "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16"),
 		("링크 로컬", "169.254.0.0/16, fe80::/10"),
 		("IPv6 사설", "fc00::/7"),
+		("멀티캐스트 · DHCP 응답", "224.0.0.0/4, ff00::/8, UDP 67 → 68"),
 	]
 
 	enum State { case off, on, paused, needsHelper, error }
