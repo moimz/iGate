@@ -120,9 +120,7 @@ struct GeneralPage: View {
 				Text("Mac 의 기본 방화벽 설정을 제어하기 위해서 관리자 권한을 가진 에이전트가 필요합니다.\n설치 버튼을 눌러 관리자 에이전트를 설치하고, 처음 한 번 시스템 설정 › 일반 › 로그인 항목 및 확장 에서 iGate 를 허용하면 설치가 완료됩니다.")
 			}
 
-			Section {
-				LabeledContent("버전") { Text(AppVersion.text).foregroundStyle(.secondary).textSelection(.enabled) }
-			} header: { Text("앱") }
+			UpdateSection()
 		}
 		.formStyle(.grouped)
 		.onAppear(perform: refresh)

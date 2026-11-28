@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 자동 업데이트 (Sparkle): 새 버전 목록은 GitHub 최신 릴리즈의 appcast.xml, 업데이트는 이 공개 키로 서명 검증 (Ai/devid/자동업데이트.md) -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/moimz/iGate/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>gp/zQAdNFxOQSK9uWVgRic/3CepxrVJFMpXOnvWL1Pc=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+</dict>
+</plist>

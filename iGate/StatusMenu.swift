@@ -132,6 +132,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		}
 		menu.addItem(.separator())
 
+		// 도움말 (Ai.md 10번 "도움말 메뉴": GitHub 페이지 · 문제 신고) — 메뉴 막대 앱이라 앱 메뉴 대신 여기
+		let help = NSMenuItem(title: "도움말", action: nil, keyEquivalent: "")
+		let helpMenu = NSMenu()
+		helpMenu.addItem(action("iGate GitHub 페이지", #selector(openGitHub)))
+		helpMenu.addItem(action("문제 신고…", #selector(reportIssue)))
+		help.submenu = helpMenu
+		menu.addItem(help)
+		let update = action("업데이트 확인…", #selector(checkUpdates))
+		update.isEnabled = Updater.shared.canCheck
+		menu.addItem(update)
 		let settings = action("설정…", #selector(openSettings))
 		settings.keyEquivalent = ","
 		menu.addItem(settings)
@@ -234,6 +244,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		SettingsRequest.addAllow(address: ip)
 	}
 	@objc private func openSettings() { AppDelegate.openSettings() }
+	@objc private func checkUpdates() { NSApp.activate(); Updater.shared.checkForUpdates() }
+	@objc private func openGitHub() { NSWorkspace.shared.open(URL(string: "https://github.com/moimz/iGate")!) }
+	/// 본문 맨 아래에 "---" 와 "iGate 1.0 (빌드 30 · abc1234) · macOS 26.2.0" 만 (개인 정보 · 경로 없이)
+	@objc private func reportIssue() {
+		var c = URLComponents(string: "https://github.com/moimz/iGate/issues/new")!
+		let os = ProcessInfo.processInfo.operatingSystemVersion
+		c.queryItems = [URLQueryItem(name: "body", value: "\n\n---\niGate \(AppVersion.text) · macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)")]
+		if let u = c.url { NSWorkspace.shared.open(u) }
+	}
 	@objc private func quit() { NSApp.terminate(nil) }
 }
 

@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 			GateModel.shared.launched()
 			GeoIP.shared.start()
 			CloudSync.shared.start()
+			_ = Updater.shared   // 하루 한 번 새 버전 확인 (디버그 빌드는 안 함)
 			StatusMenu.shared.install()
 			Task { await GateModel.shared.refreshExternalIP() }
 		}
