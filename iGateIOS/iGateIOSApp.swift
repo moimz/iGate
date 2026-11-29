@@ -101,10 +101,19 @@ struct MacPage: View {
 					HStack(spacing: 10) {
 						Image(systemName: Self.symbol(mac)).font(.system(size: 28, weight: .medium))
 						Text(mac.name).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
+						Spacer(minLength: 8)
+						// 상태 알약 (사용자 2026-11-29: "[아이콘] Mac [빈 공간] 초록 알약 안 차단 중")
+						Text(shortState)
+							.font(.subheadline.weight(.semibold))
+							.foregroundStyle(.white)
+							.padding(.horizontal, 12).padding(.vertical, 5)
+							.background(color, in: .capsule)
+							.fixedSize()
 					}
 					.foregroundStyle(Color(uiColor: .label))
 					.textCase(nil)
 					.padding(.leading, -24)
+					.padding(.trailing, -20)
 					.padding(.bottom, 8)
 					.onScrollVisibilityChange(threshold: 0.3) { headerVisible = $0 }
 				} footer: {
@@ -146,11 +155,6 @@ struct MacPage: View {
 					.opacity(headerVisible ? 0 : 1)
 					.animation(.easeInOut(duration: 0.15), value: headerVisible)
 				}
-				ToolbarItem(placement: .topBarTrailing) {
-					Text(shortState).font(.subheadline.weight(.semibold)).foregroundStyle(color)
-						.fixedSize()
-				}
-				.sharedBackgroundVisibility(.hidden)
 			}
 			.refreshable { await cloud.refresh() }
 		}
