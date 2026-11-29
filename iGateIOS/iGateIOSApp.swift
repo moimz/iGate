@@ -277,11 +277,14 @@ struct SettingsPage: View {
 				// 허용 목록 + 넣기 버튼을 한 그룹으로: 목록 먼저, 그 아래 버튼 (사용자 2026-11-29)
 				Section("허용 IP") {
 					ForEach(cloud.allow) { item in
-						AllowRow(item: item)
+						// 눌러서 고치기 (이름 · 주소 · 만료, 사용자 2026-11-29)
+						Button { adding = AddRequest(editing: item) } label: { AllowRow(item: item) }
+							.tint(.primary)
 							.swipeActions {
 								Button("지우기", role: .destructive) { Task { await cloud.delete([item]) } }
 							}
 							.contextMenu {
+								Button("고치기", systemImage: "pencil") { adding = AddRequest(editing: item) }
 								Button("지우기", systemImage: "trash", role: .destructive) {
 									Task { await cloud.delete([item]) }
 								}
@@ -307,7 +310,11 @@ struct SettingsPage: View {
 			.refreshable { await cloud.refresh() }
 			.sheet(item: $adding) { req in
 				AddSheet(request: req) { name, addr, hours in
-					Task { await cloud.add(name: name, address: addr, hours: hours) }
+					if let item = req.editing {
+						Task { await cloud.update(item, name: name, address: addr, hours: hours) }
+					} else {
+						Task { await cloud.add(name: name, address: addr, hours: hours == 0 ? nil : hours) }
+					}
 				}
 			}
 		}
@@ -346,12 +353,17 @@ struct AllowRow: View {
 struct AddRequest: Identifiable {
 	var address: String
 	var name: String
-	var id: String { address + name }
+	/// 고칠 항목 (nil 이면 새로 넣기)
+	var editing: AllowItem?
+	var id: String { (editing?.id.uuidString ?? "") + address + name }
+	init(address: String, name: String) { self.address = address; self.name = name }
+	init(editing item: AllowItem) { address = item.address; name = item.name; editing = item }
 }
 
 struct AddSheet: View {
 	let request: AddRequest
-	let onAdd: (String, String, Int?) -> Void
+	/// 이름, 주소, 만료 시간(시간 수, 0 = 계속, -1 = 그대로 — 고칠 때만)
+	let onAdd: (String, String, Int) -> Void
 	@Environment(\.dismiss) private var dismiss
 	@State private var name = ""
 	@State private var address = ""
@@ -368,26 +380,38 @@ struct AddSheet: View {
 					.autocorrectionDisabled()
 				if !addr.isEmpty && !Self.isValid(addr) { Text("IP 주소 또는 대역(/숫자)이 아닙니다").foregroundStyle(.red) }
 				Picker("만료", selection: $hours) {
+					if let item = request.editing {
+						Text(keepLabel(item)).tag(-1)
+					}
 					Text("1시간").tag(1)
 					Text("24시간").tag(24)
 					Text("7일").tag(24 * 7)
 					Text("계속").tag(0)
 				}
 			}
-			.navigationTitle("허용 목록에 넣기")
+			.navigationTitle(request.editing == nil ? "허용 목록에 넣기" : "허용 IP 고치기")
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
 				ToolbarItem(placement: .confirmationAction) {
-					Button("넣기") {
-						onAdd(name, addr, hours == 0 ? nil : hours)
+					Button(request.editing == nil ? "넣기" : "저장") {
+						onAdd(name, addr, hours)
 						dismiss()
 					}
 					.disabled(!Self.isValid(addr))
 				}
 			}
 		}
-		.onAppear { name = request.name; address = request.address }
+		.onAppear {
+			name = request.name; address = request.address
+			if request.editing != nil { hours = -1 }
+		}
+	}
+
+	/// 고칠 때 만료 "그대로" 칸: 지금 만료를 같이 보인다
+	private func keepLabel(_ item: AllowItem) -> String {
+		guard let d = item.expires else { return "그대로 (계속)" }
+		return item.isExpired ? "그대로 (지남)" : "그대로 (\(d.formatted(.relative(presentation: .named))))"
 	}
 
 	/// IPv4 · IPv6 주소, 또는 "/숫자" 대역 (맥 AddressCheck 와 같게)

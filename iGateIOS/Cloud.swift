@@ -204,6 +204,27 @@ final class Cloud {
 		}
 	}
 
+	/// 이름 · 주소 · 만료 고치기 (같은 기록 덮어쓰기, 맥은 기록 이름으로 바꿔 끼운다). hours: -1 그대로, 0 계속
+	func update(_ item: AllowItem, name: String, address: String, hours: Int) async {
+		var new = item
+		new.name = name.isEmpty ? address : name
+		new.address = address
+		if hours >= 0 { new.expires = hours == 0 ? nil : Date().addingTimeInterval(TimeInterval(hours * 3600)) }
+		let r = CKRecord(recordType: CloudKeys.allowType, recordID: CKRecord.ID(recordName: item.id.uuidString, zoneID: CloudKeys.zoneID))
+		r["address"] = new.address
+		r["name"] = new.name
+		r["expires"] = new.expires
+		r["addedBy"] = new.addedBy
+		r["added"] = new.added
+		do {
+			_ = try await db.modifyRecords(saving: [r], deleting: [], savePolicy: .allKeys)
+			if let i = allow.firstIndex(where: { $0.id == item.id }) { allow[i] = new }
+			save()
+		} catch {
+			lastError = "고치지 못함: \(error.localizedDescription)"
+		}
+	}
+
 	func delete(_ items: [AllowItem]) async {
 		do {
 			_ = try await db.modifyRecords(saving: [], deleting: items.map { CKRecord.ID(recordName: $0.id.uuidString, zoneID: CloudKeys.zoneID) })
