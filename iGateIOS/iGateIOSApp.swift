@@ -65,6 +65,8 @@ struct ContentView: View {
 struct MacPage: View {
 	let mac: MacItem
 	@State private var cloud = Cloud.shared
+	/// 큰 제목(아이콘 + 이름)이 보이는지 — 스크롤로 가려지면 제목바에 "● 이름" (사용자 2026-11-29)
+	@State private var headerVisible = true
 
 	/// 맥이 보낸 기종 이름으로 고른다. 아직 안 보내는 맥(1.0.1 까지)은 노트북 (사용자 2026-11-29)
 	static func symbol(_ mac: MacItem) -> String {
@@ -94,6 +96,17 @@ struct MacPage: View {
 						LabeledContent("공인 IP") { Text(mac.publicIP).monospacedDigit().textSelection(.enabled) }
 					}
 					LabeledContent("마지막 보고", value: mac.reportedAt.formatted(.relative(presentation: .named)))
+				} header: {
+					// 큰 제목: navigationTitle 은 글자만 받아서 아이콘을 못 넣으므로 첫 섹션 머리말로 직접
+					HStack(spacing: 10) {
+						Image(systemName: Self.symbol(mac)).font(.system(size: 28, weight: .medium))
+						Text(mac.name).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
+					}
+					.foregroundStyle(Color(uiColor: .label))
+					.textCase(nil)
+					.padding(.leading, -24)
+					.padding(.bottom, 8)
+					.onScrollVisibilityChange(threshold: 0.3) { headerVisible = $0 }
 				} footer: {
 					if stale { Text("6분 넘게 보고가 없습니다. 맥이 잠자고 있거나 iGate 가 꺼져 있을 수 있습니다.") }
 				}
@@ -123,6 +136,22 @@ struct MacPage: View {
 				}
 			}
 			.navigationTitle(mac.name)
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar {
+				ToolbarItem(placement: .principal) {
+					HStack(spacing: 6) {
+						Circle().fill(color).frame(width: 9, height: 9)
+						Text(mac.name).font(.headline)
+					}
+					.opacity(headerVisible ? 0 : 1)
+					.animation(.easeInOut(duration: 0.15), value: headerVisible)
+				}
+				ToolbarItem(placement: .topBarTrailing) {
+					Text(shortState).font(.subheadline.weight(.semibold)).foregroundStyle(color)
+						.fixedSize()
+				}
+				.sharedBackgroundVisibility(.hidden)
+			}
 			.refreshable { await cloud.refresh() }
 		}
 	}
@@ -158,6 +187,17 @@ struct MacPage: View {
 		case "paused": return .orange
 		case "off": return .gray
 		default: return .red
+		}
+	}
+
+	/// 제목바 오른쪽에 짧게
+	private var shortState: String {
+		switch mac.state {
+		case "on": return "차단 중"
+		case "off": return "꺼짐"
+		case "paused": return "일시정지"
+		case "needsHelper": return "에이전트 필요"
+		default: return "오류"
 		}
 	}
 
