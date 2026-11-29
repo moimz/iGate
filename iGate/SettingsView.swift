@@ -179,12 +179,13 @@ struct AllowListPage: View {
 			.padding(6)
 			Divider()
 			VStack(alignment: .leading, spacing: 4) {
-				Text("항상 허용하는 IP 대역").font(.headline)
+				Text("항상 허용하는 IP 대역").font(.callout.weight(.semibold))
 				ForEach(GateModel.alwaysAllow + [("이 Mac 의 네트워크", LocalNetworks.current().joined(separator: ", "))], id: \.0) { name, addr in
 					HStack {
 						Text(name).frame(width: 150, alignment: .leading)
 						Text(addr.isEmpty ? "없음" : addr).foregroundStyle(.secondary).monospacedDigit()
 					}
+					.font(.callout)   // 한 단계 작게 (사용자 2026-11-29)
 				}
 			}
 			.padding(12)
@@ -204,7 +205,7 @@ struct AllowListPage: View {
 	}
 
 	private func expiry(_ e: AllowEntry) -> String {
-		guard let d = e.expires else { return "계속" }
+		guard let d = e.expires else { return "무기한" }
 		if e.isExpired { return "지남" }
 		return d.formatted(.relative(presentation: .named))
 	}
@@ -244,7 +245,7 @@ struct AddAllowSheet: View {
 				Text("1시간").tag(1)
 				Text("24시간").tag(24)
 				Text("7일").tag(24 * 7)
-				Text("계속").tag(0)
+				Text("무기한").tag(0)
 			}
 		}
 		.formStyle(.grouped)
@@ -285,9 +286,9 @@ struct BlockLogPage: View {
 			Table(model.blocked.sorted { $0.last > $1.last }) {
 				TableColumn("IP") { b in IPLabel(address: b.address) }
 					.width(min: 150, ideal: 170)
-				TableColumn("처음") { b in Text(shortDate(b.first)).foregroundStyle(.secondary).monospacedDigit() }
+				TableColumn("최초 접속") { b in Text(shortDate(b.first)).foregroundStyle(.secondary).monospacedDigit() }
 					.width(min: 110, ideal: 130)
-				TableColumn("마지막") { b in Text(shortDate(b.last)).foregroundStyle(.secondary).monospacedDigit() }
+				TableColumn("최근 접속") { b in Text(shortDate(b.last)).foregroundStyle(.secondary).monospacedDigit() }
 					.width(min: 110, ideal: 130)
 				TableColumn("포트") { b in Text(b.portText).monospacedDigit().lineLimit(1) }
 					.width(min: 60, ideal: 100)
@@ -316,13 +317,17 @@ struct BlockLogPage: View {
 	}
 
 	/// "11월 29일 07:16" (연도는 올해가 아닐 때만)
+	/// "11월 29일 16:05" (올해가 아니면 앞에 연도). 늘 24시간제 — 전엔 맥이 12시간제면 오전/오후를 빼서 16:05 가 04:05 로 보였다 (1.0.3)
 	private func shortDate(_ d: Date) -> String {
 		let sameYear = Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year)
-		return d.formatted(.dateTime.month().day().hour(.twoDigits(amPM: .omitted)).minute().year(sameYear ? .omitted : .defaultDigits))
+		let f = DateFormatter()
+		f.locale = Locale(identifier: "ko_KR")
+		f.dateFormat = sameYear ? "M월 d일 HH:mm" : "yyyy년 M월 d일 HH:mm"
+		return f.string(from: d)
 	}
 
 	private var summary: String {
 		let total = model.blocked.reduce(0) { $0 + $1.count }
-		return "오늘 \(model.blockedToday.formatted())번 · 모두 \(total.formatted())번 · IP \(model.blocked.count.formatted())개"
+		return "오늘 \(model.blockedToday.formatted())회 · 전체 \(total.formatted())회 · IP \(model.blocked.count.formatted())개"
 	}
 }

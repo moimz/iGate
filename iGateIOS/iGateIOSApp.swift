@@ -386,7 +386,7 @@ struct AddSheet: View {
 					Text("1시간").tag(1)
 					Text("24시간").tag(24)
 					Text("7일").tag(24 * 7)
-					Text("계속").tag(0)
+					Text("무기한").tag(0)
 				}
 			}
 			.navigationTitle(request.editing == nil ? "허용 IP 추가" : "허용 IP 수정")
@@ -410,7 +410,7 @@ struct AddSheet: View {
 
 	/// 고칠 때 만료 "그대로" 칸: 지금 만료를 같이 보인다
 	private func keepLabel(_ item: AllowItem) -> String {
-		guard let d = item.expires else { return "그대로 (계속)" }
+		guard let d = item.expires else { return "그대로 (무기한)" }
 		return item.isExpired ? "그대로 (지남)" : "그대로 (\(d.formatted(.relative(presentation: .named))))"
 	}
 
