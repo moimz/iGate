@@ -200,7 +200,7 @@ final class Cloud {
 			allow.insert(item, at: 0)
 			save()
 		} catch {
-			lastError = "허용 목록에 넣지 못함: \(error.localizedDescription)"
+			lastError = "허용 IP 추가 실패: \(error.localizedDescription)"
 		}
 	}
 
@@ -221,7 +221,7 @@ final class Cloud {
 			if let i = allow.firstIndex(where: { $0.id == item.id }) { allow[i] = new }
 			save()
 		} catch {
-			lastError = "고치지 못함: \(error.localizedDescription)"
+			lastError = "수정 실패: \(error.localizedDescription)"
 		}
 	}
 
@@ -232,7 +232,7 @@ final class Cloud {
 			allow.removeAll { ids.contains($0.id) }
 			save()
 		} catch {
-			lastError = "지우지 못함: \(error.localizedDescription)"
+			lastError = "삭제 실패: \(error.localizedDescription)"
 		}
 	}
 

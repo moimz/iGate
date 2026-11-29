@@ -277,15 +277,15 @@ struct SettingsPage: View {
 				// 허용 목록 + 넣기 버튼을 한 그룹으로: 목록 먼저, 그 아래 버튼 (사용자 2026-11-29)
 				Section("허용 IP") {
 					ForEach(cloud.allow) { item in
-						// 눌러서 고치기 (이름 · 주소 · 만료, 사용자 2026-11-29)
+						// 눌러서 수정 (이름 · 주소 · 만료, 사용자 2026-11-29)
 						Button { adding = AddRequest(editing: item) } label: { AllowRow(item: item) }
 							.tint(.primary)
 							.swipeActions {
-								Button("지우기", role: .destructive) { Task { await cloud.delete([item]) } }
+								Button("삭제", role: .destructive) { Task { await cloud.delete([item]) } }
 							}
 							.contextMenu {
-								Button("고치기", systemImage: "pencil") { adding = AddRequest(editing: item) }
-								Button("지우기", systemImage: "trash", role: .destructive) {
+								Button("수정", systemImage: "pencil") { adding = AddRequest(editing: item) }
+								Button("삭제", systemImage: "trash", role: .destructive) {
 									Task { await cloud.delete([item]) }
 								}
 							}
@@ -303,7 +303,7 @@ struct SettingsPage: View {
 							if findingIP { Spacer(); ProgressView() }
 						}
 					}
-					Button { adding = AddRequest(address: "", name: "") } label: { Label("주소 직접 넣기", systemImage: "plus") }
+					Button { adding = AddRequest(address: "", name: "") } label: { Label("주소 직접 입력", systemImage: "plus") }
 				}
 			}
 			.navigationTitle("설정")
@@ -389,12 +389,12 @@ struct AddSheet: View {
 					Text("계속").tag(0)
 				}
 			}
-			.navigationTitle(request.editing == nil ? "허용 목록에 넣기" : "허용 IP 고치기")
+			.navigationTitle(request.editing == nil ? "허용 IP 추가" : "허용 IP 수정")
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
 				ToolbarItem(placement: .confirmationAction) {
-					Button(request.editing == nil ? "넣기" : "저장") {
+					Button(request.editing == nil ? "추가" : "저장") {
 						onAdd(name, addr, hours)
 						dismiss()
 					}
