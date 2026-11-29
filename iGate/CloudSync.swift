@@ -212,9 +212,10 @@ final class CloudSync {
 		lastStatusWrite = Date()
 	}
 
-	/// 기종 이름 "Mac mini (2024)" — 아이폰 탭 아이콘 (1.0.2). `hw.model` 은 "Mac16,11" 이라 IOPlatformExpertDevice 의 product-name 을 쓴다
+	/// 기종 이름 "Mac mini (2024)" — 아이폰 탭 아이콘 (1.0.2). `hw.model` 은 "Mac16,11" 이라 기기 트리 `/product` 의 product-name 을 쓴다
+	/// (1.0.2 · 1.0.3 은 IOPlatformExpertDevice 를 읽어 늘 빈 값 → 아이폰이 모두 노트북 아이콘, 1.0.4 에서 고침)
 	nonisolated static let model: String = {
-		let dev = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+		let dev = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/product")
 		guard dev != 0 else { return "" }
 		defer { IOObjectRelease(dev) }
 		guard let d = IORegistryEntryCreateCFProperty(dev, "product-name" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Data
