@@ -239,6 +239,7 @@ final class CloudSync {
 				let s = CKRecord(recordType: statusType, recordID: CKRecord.ID(recordName: "status-seed", zoneID: zoneID))
 				s["macID"] = "seed"; s["name"] = "seed"; s["state"] = "off"; s["pausedUntil"] = Date(); s["publicIP"] = "0.0.0.0"
 				s["blockedToday"] = 0; s["reportedAt"] = Date(); s["allowAppliedAt"] = Date(); s["commandHandled"] = Date()
+				s["model"] = "seed"; s["recentBlocked"] = "[]"   // 기종 이름(아이폰 탭 아이콘) · 최근 차단 60개 JSON (2026-11-29)
 				let c = CKRecord(recordType: commandType, recordID: CKRecord.ID(recordName: "command-seed", zoneID: zoneID))
 				c["macID"] = "seed"; c["action"] = "off"; c["minutes"] = 0; c["sentAt"] = Date()
 				let saved = try await db.modifyRecords(saving: [e, s, c], deleting: [], savePolicy: .allKeys)

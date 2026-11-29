@@ -66,9 +66,14 @@ struct MacPage: View {
 	let mac: MacItem
 	@State private var cloud = Cloud.shared
 
-	/// 이름에 MacBook 이 들어가면 노트북 모양
+	/// 맥이 보낸 기종 이름으로 고른다. 아직 안 보내는 맥(1.0.1 까지)은 노트북 (사용자 2026-11-29)
 	static func symbol(_ mac: MacItem) -> String {
-		mac.name.localizedCaseInsensitiveContains("macbook") ? "laptopcomputer" : "desktopcomputer"
+		let m = mac.model.lowercased()
+		if m.contains("mac mini") { return "macmini" }
+		if m.contains("mac studio") { return "macstudio" }
+		if m.contains("mac pro") { return "macpro.gen3" }
+		if m.contains("imac") { return "desktopcomputer" }
+		return "laptopcomputer"
 	}
 
 	var body: some View {
@@ -104,6 +109,13 @@ struct MacPage: View {
 					}
 				} header: { Text("원격 제어") } footer: {
 					Text("맥은 30초 안에 명령을 받아 적용합니다. 차단을 끄면 허용 목록과 상관없이 누구나 접속할 수 있습니다.")
+				}
+
+				Section("최근 차단") {
+					if mac.recent.isEmpty {
+						Text("최근 차단된 기록이 없습니다.").foregroundStyle(.secondary)
+					}
+					ForEach(mac.recent) { RecentRow(item: $0) }
 				}
 
 				if let e = cloud.lastError {
@@ -159,6 +171,29 @@ struct MacPage: View {
 		case "needsHelper": return "에이전트 설치 필요"
 		default: return "오류"
 		}
+	}
+}
+
+// MARK: - 최근 차단 한 줄
+
+struct RecentRow: View {
+	let item: RecentBlock
+	var body: some View {
+		VStack(alignment: .leading, spacing: 2) {
+			HStack {
+				Text(item.flag.isEmpty ? "🏳️" : item.flag)
+				Text(item.a).monospacedDigit().textSelection(.enabled)
+				Spacer()
+				Text("\(item.n.formatted())회").monospacedDigit().foregroundStyle(.secondary)
+			}
+			Text(detail).font(.footnote).foregroundStyle(.secondary)
+		}
+	}
+	private var detail: String {
+		var ports = (item.p ?? []).map(String.init)
+		ports += (item.u ?? []).map { "UDP \($0)" }
+		let when = item.last.formatted(.relative(presentation: .named))
+		return ports.isEmpty ? when : ports.joined(separator: ", ") + " · " + when
 	}
 }
 
