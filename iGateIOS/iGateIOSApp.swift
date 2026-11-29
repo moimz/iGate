@@ -84,13 +84,13 @@ struct MacPage: View {
 		NavigationStack {
 			List {
 				Section {
-					HStack(spacing: 10) {
-						Circle().fill(color).frame(width: 12, height: 12)
-						Text(stateText).font(.title3.weight(.semibold))
-						Spacer()
-						sentLabel
+					// 상태는 제목 줄 알약에 있어 첫 줄 "● 차단 중" 은 뺐다 (사용자 2026-11-29). 보낸 명령이 있을 때만 그 결과 줄
+					if cloud.sent[mac.id] != nil {
+						LabeledContent("명령") { sentLabel }
 					}
-					.padding(.vertical, 4)
+					if mac.state == "paused", let until = pausedUntilText {
+						LabeledContent("일시정지", value: until)
+					}
 					if mac.state == "on" {
 						LabeledContent("오늘 차단", value: "\(mac.blockedToday.formatted())개")
 					}
@@ -122,19 +122,6 @@ struct MacPage: View {
 					if stale { Text("6분 넘게 보고가 없습니다. 맥이 잠자고 있거나 iGate 가 꺼져 있을 수 있습니다.") }
 				}
 
-				Section {
-					if mac.state == "on" {
-						Button("차단 끄기", systemImage: "shield.slash", role: .destructive) { send("off") }
-						Button("30분 일시정지", systemImage: "pause.circle") { send("pause", 30) }
-						Button("1시간 일시정지", systemImage: "pause.circle") { send("pause", 60) }
-						Button("다시 켤 때까지 일시정지", systemImage: "pause.circle") { send("pause", 0) }
-					} else {
-						Button("차단 켜기", systemImage: "shield.lefthalf.filled") { send("on") }
-					}
-				} header: { Text("원격 제어") } footer: {
-					Text("맥은 30초 안에 명령을 받아 적용합니다. 차단을 끄면 허용 목록과 상관없이 누구나 접속할 수 있습니다.")
-				}
-
 				Section("최근 차단") {
 					if mac.recent.isEmpty {
 						Text("최근 차단된 기록이 없습니다.").foregroundStyle(.secondary)
@@ -158,6 +145,27 @@ struct MacPage: View {
 					// 제목바 가운데 제목 자리(작은 제목은 글자 말고 뷰도 됨)에 넣어 두고, 큰 제목이 다 흐려지면 보인다
 					.opacity(scrolled >= Self.fadeDistance ? 1 : 0)
 					.animation(.easeInOut(duration: 0.15), value: scrolled >= Self.fadeDistance)
+				}
+				// 원격 제어는 제목바 오른쪽 버튼 하나의 메뉴로 (사용자 2026-11-29)
+				ToolbarItem(placement: .topBarTrailing) {
+					Menu {
+						if mac.state == "on" {
+							Section("맥은 30초 안에 받아 적용합니다") {
+								Button("30분 일시정지", systemImage: "pause.circle") { send("pause", 30) }
+								Button("1시간 일시정지", systemImage: "pause.circle") { send("pause", 60) }
+								Button("다시 켤 때까지 일시정지", systemImage: "pause.circle") { send("pause", 0) }
+							}
+							Section("끄면 누구나 접속할 수 있습니다") {
+								Button("차단 끄기", systemImage: "shield.slash", role: .destructive) { send("off") }
+							}
+						} else {
+							Section("맥은 30초 안에 받아 적용합니다") {
+								Button("차단 켜기", systemImage: "shield.lefthalf.filled") { send("on") }
+							}
+						}
+					} label: {
+						Image(systemName: "switch.2")
+					}
 				}
 			}
 			.refreshable { await cloud.refresh() }
@@ -209,17 +217,13 @@ struct MacPage: View {
 		}
 	}
 
-	private var stateText: String {
-		switch mac.state {
-		case "on": return "차단 중"
-		case "off": return "꺼짐"
-		case "paused":
-			guard let u = mac.pausedUntil, u < Date.distantFuture.addingTimeInterval(-1) else { return "일시정지" }
-			return "일시정지 · \(u.formatted(date: .omitted, time: .shortened)) 까지"
-		case "needsHelper": return "에이전트 설치 필요"
-		default: return "오류"
-		}
+	/// 일시정지 끝 시각 ("다시 켤 때까지" 면 그 말)
+	private var pausedUntilText: String? {
+		guard let u = mac.pausedUntil else { return nil }
+		if u > Date.distantFuture.addingTimeInterval(-1) { return "다시 켤 때까지" }
+		return u.formatted(date: .omitted, time: .shortened) + " 까지"
 	}
+
 }
 
 // MARK: - 최근 차단 한 줄
