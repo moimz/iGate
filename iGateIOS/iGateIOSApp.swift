@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// iGate 아이폰 · 아이패드: 맥마다 차단 상태 보기 · 원격으로 끄기 · 켜기 · 일시정지, 허용 목록(모든 맥이 같이 쓰는 하나) 관리.
+/// iGate 아이폰: 맥마다 탭 하나(차단 상태 보기 · 원격으로 끄기 · 켜기 · 일시정지) + 설정 탭(동기화 · 허용 목록 관리).
+/// 탭은 좌우로 밀어 넘기고, 아래쪽 탭바는 직접 그린다(기본 탭바는 밀어 넘기기가 없어서, 사용자 2026-11-29).
 /// 맥이 30초마다 명령을 받아 적용하고 상태에 "처리한 명령 시각" 을 적으면 여기서 "반영됨" 을 보인다. Ai/iGate.md "3단계".
 @main
 struct IGateIOSApp: App {
@@ -13,60 +14,27 @@ struct IGateIOSApp: App {
 
 struct ContentView: View {
 	@State private var cloud = Cloud.shared
-	@State private var adding: AddRequest?
-	@State private var findingIP = false
+	@State private var selection = ContentView.settingsTab
 	@Environment(\.scenePhase) private var phase
+	static let settingsTab = "_settings"
 
 	var body: some View {
-		NavigationStack {
-			List {
-				if let e = cloud.lastError {
-					Section { Text(e).foregroundStyle(.red) }
-				}
-				Section {
-					if cloud.macs.isEmpty {
-						Text(cloud.lastRefresh == nil ? "불러오는 중…" : "iGate 를 켠 맥이 없습니다.").foregroundStyle(.secondary)
-					}
-					ForEach(cloud.macs) { MacRow(mac: $0) }
-				} header: { Text("Mac") } footer: {
-					Text("맥은 30초 안에 명령을 받아 적용합니다. 차단을 끄면 허용 목록과 상관없이 누구나 접속할 수 있습니다.")
-				}
-
-				Section {
-					Button {
-						Task {
-							findingIP = true
-							let ip = await Cloud.myPublicIP()
-							findingIP = false
-							adding = AddRequest(address: ip ?? "", name: "\(UIDeviceName.current) · \(Date().formatted(date: .abbreviated, time: .omitted))")
-						}
-					} label: {
-						HStack {
-							Label("지금 내 IP 허용", systemImage: "location.fill")
-							if findingIP { Spacer(); ProgressView() }
-						}
-					}
-					Button { adding = AddRequest(address: "", name: "") } label: { Label("주소 직접 넣기", systemImage: "plus") }
-				} footer: {
-					Text("지금 내 IP 는 이 아이폰이 붙어 있는 망의 공인 IP 입니다. 다른 기기(노트북 등)로 접속할 거면 그 기기와 같은 와이파이에서 누르세요.")
-				}
-
-				Section("허용 목록") {
-					if cloud.allow.isEmpty { Text("없음").foregroundStyle(.secondary) }
-					ForEach(cloud.allow) { AllowRow(item: $0) }
-						.onDelete { idx in
-							let items = idx.map { cloud.allow[$0] }
-							Task { await cloud.delete(items) }
-						}
-				}
+		Group {
+			if cloud.loading && cloud.macs.isEmpty {
+				ProgressView("불러오는 중…")
+			} else if cloud.macs.isEmpty {
+				// 맥이 없으면 탭바 없이 설정만
+				SettingsPage()
+			} else {
+				pager
 			}
-			.navigationTitle("iGate")
-			.refreshable { await cloud.refresh() }
-			.sheet(item: $adding) { req in
-				AddSheet(request: req) { name, addr, hours in
-					Task { await cloud.add(name: name, address: addr, hours: hours) }
-				}
+		}
+		.onChange(of: cloud.macs.map(\.id), initial: true) { _, ids in
+			// 보던 맥이 사라졌으면(또는 처음) 첫 탭으로
+			if selection != Self.settingsTab && !ids.contains(selection) || selection == Self.settingsTab && !ids.isEmpty && !shownOnce {
+				selection = ids.first ?? Self.settingsTab
 			}
+			if !ids.isEmpty { shownOnce = true }
 		}
 		.task(id: phase) {
 			// 앞에 있을 때만: 보낸 명령을 기다리는 중이면 3초, 아니면 15초마다 다시 읽는다
@@ -78,49 +46,132 @@ struct ContentView: View {
 			}
 		}
 	}
+
+	/// 처음 맥 목록이 생겼을 때 한 번만 첫 맥 탭으로 (그 뒤 설정 탭을 보고 있으면 그대로)
+	@State private var shownOnce = false
+
+	private var pager: some View {
+		TabView(selection: $selection) {
+			ForEach(cloud.macs) { mac in
+				MacPage(mac: mac).tag(mac.id)
+			}
+			SettingsPage().tag(Self.settingsTab)
+		}
+		.tabViewStyle(.page(indexDisplayMode: .never))
+		.safeAreaInset(edge: .bottom) {
+			BottomBar(macs: cloud.macs, selection: $selection)
+		}
+		.sensoryFeedback(.selection, trigger: selection)
+	}
 }
 
-// MARK: - 맥 한 줄
+// MARK: - 아래쪽 탭바
 
-struct MacRow: View {
+struct BottomBar: View {
+	let macs: [MacItem]
+	@Binding var selection: String
+
+	var body: some View {
+		HStack(spacing: 0) {
+			ForEach(macs) { mac in
+				item(mac.name, MacPage.symbol(mac), mac.id)
+			}
+			item("설정", "gearshape", ContentView.settingsTab)
+		}
+		.padding(4)
+		.glassEffect(.regular.interactive(), in: .capsule)
+		.padding(.horizontal, 24)
+		.padding(.bottom, 4)
+	}
+
+	private func item(_ title: String, _ symbol: String, _ tag: String) -> some View {
+		let on = selection == tag
+		return Button {
+			withAnimation(.snappy) { selection = tag }
+		} label: {
+			VStack(spacing: 2) {
+				Image(systemName: symbol).font(.system(size: 19))
+					.frame(height: 24)
+				Text(title).font(.caption2.weight(.medium)).lineLimit(1)
+			}
+			.foregroundStyle(on ? Color.accentColor : .primary)
+			.frame(maxWidth: .infinity)
+			.padding(.vertical, 7)
+			.background {
+				if on { Capsule().fill(.primary.opacity(0.08)) }
+			}
+			.contentShape(.capsule)
+		}
+		.buttonStyle(.plain)
+	}
+}
+
+// MARK: - 맥 탭
+
+struct MacPage: View {
 	let mac: MacItem
 	@State private var cloud = Cloud.shared
 
+	/// 이름에 MacBook 이 들어가면 노트북 모양
+	static func symbol(_ mac: MacItem) -> String {
+		mac.name.localizedCaseInsensitiveContains("macbook") ? "laptopcomputer" : "desktopcomputer"
+	}
+
 	var body: some View {
-		VStack(alignment: .leading, spacing: 8) {
-			HStack {
-				Circle().fill(color).frame(width: 10, height: 10)
-				Text(mac.name).font(.headline)
-				Spacer()
-				Text(stateText).foregroundStyle(.secondary)
-			}
-			Text(detail).font(.footnote).foregroundStyle(.secondary)
-			HStack {
-				if mac.state == "on" {
-					Button("끄기", role: .destructive) { send("off") }
-					Menu("일시정지") {
-						Button("30분") { send("pause", 30) }
-						Button("1시간") { send("pause", 60) }
-						Button("다시 켤 때까지") { send("pause", 0) }
+		NavigationStack {
+			List {
+				Section {
+					HStack(spacing: 10) {
+						Circle().fill(color).frame(width: 12, height: 12)
+						Text(stateText).font(.title3.weight(.semibold))
+						Spacer()
+						sentLabel
 					}
-				} else {
-					Button("차단 켜기") { send("on") }
+					.padding(.vertical, 4)
+					if mac.state == "on" {
+						LabeledContent("오늘 차단", value: "\(mac.blockedToday.formatted())개")
+					}
+					if !mac.publicIP.isEmpty {
+						LabeledContent("공인 IP") { Text(mac.publicIP).monospacedDigit().textSelection(.enabled) }
+					}
+					LabeledContent("마지막 보고", value: mac.reportedAt.formatted(.relative(presentation: .named)))
+				} footer: {
+					if stale { Text("6분 넘게 보고가 없습니다. 맥이 잠자고 있거나 iGate 가 꺼져 있을 수 있습니다.") }
 				}
-				Spacer()
-				if let s = cloud.sent[mac.id] {
-					if cloud.handled(mac) {
-						Label("반영됨", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
+
+				Section {
+					if mac.state == "on" {
+						Button("차단 끄기", systemImage: "shield.slash", role: .destructive) { send("off") }
+						Button("30분 일시정지", systemImage: "pause.circle") { send("pause", 30) }
+						Button("1시간 일시정지", systemImage: "pause.circle") { send("pause", 60) }
+						Button("다시 켤 때까지 일시정지", systemImage: "pause.circle") { send("pause", 0) }
 					} else {
-						HStack(spacing: 4) {
-							ProgressView().controlSize(.small)
-							Text("\(name(s.action)) 보내는 중").font(.footnote).foregroundStyle(.secondary)
-						}
+						Button("차단 켜기", systemImage: "shield.lefthalf.filled") { send("on") }
 					}
+				} header: { Text("원격 제어") } footer: {
+					Text("맥은 30초 안에 명령을 받아 적용합니다. 차단을 끄면 허용 목록과 상관없이 누구나 접속할 수 있습니다.")
+				}
+
+				if let e = cloud.lastError {
+					Section { Text(e).foregroundStyle(.red) }
 				}
 			}
-			.buttonStyle(.bordered)
+			.navigationTitle(mac.name)
+			.refreshable { await cloud.refresh() }
 		}
-		.padding(.vertical, 4)
+	}
+
+	@ViewBuilder private var sentLabel: some View {
+		if let s = cloud.sent[mac.id] {
+			if cloud.handled(mac) {
+				Label("반영됨", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
+			} else {
+				HStack(spacing: 4) {
+					ProgressView().controlSize(.small)
+					Text("\(name(s.action)) 보내는 중").font(.footnote).foregroundStyle(.secondary)
+				}
+			}
+		}
 	}
 
 	private func send(_ action: String, _ minutes: Int = 0) {
@@ -155,13 +206,84 @@ struct MacRow: View {
 		default: return "오류"
 		}
 	}
+}
 
-	private var detail: String {
-		var parts: [String] = []
-		if mac.state == "on" { parts.append("오늘 차단 \(mac.blockedToday.formatted())개") }
-		if !mac.publicIP.isEmpty { parts.append(mac.publicIP) }
-		parts.append("보고 " + mac.reportedAt.formatted(.relative(presentation: .named)))
-		return parts.joined(separator: " · ")
+// MARK: - 설정 탭
+
+struct SettingsPage: View {
+	@State private var cloud = Cloud.shared
+	@State private var adding: AddRequest?
+	@State private var findingIP = false
+
+	var body: some View {
+		NavigationStack {
+			List {
+				if cloud.macs.isEmpty && !cloud.loading {
+					Section {
+						Label("iGate 를 켠 Mac 이 없습니다. Mac 에서 iGate 를 먼저 켜 주세요.", systemImage: "desktopcomputer")
+							.foregroundStyle(.secondary)
+					}
+				}
+
+				Section {
+					Button {
+						Task { await cloud.refresh() }
+					} label: {
+						HStack {
+							Label("지금 동기화", systemImage: "arrow.triangle.2.circlepath")
+							Spacer()
+							if cloud.refreshing { ProgressView() }
+						}
+					}
+					.disabled(cloud.refreshing)
+					if let e = cloud.lastError { Text(e).font(.footnote).foregroundStyle(.red) }
+				} header: { Text("기기 동기화") } footer: {
+					if let t = cloud.lastRefresh {
+						Text("마지막 동기화 \(t.formatted(.relative(presentation: .named)))")
+					}
+				}
+
+				Section {
+					Button {
+						Task {
+							findingIP = true
+							let ip = await Cloud.myPublicIP()
+							findingIP = false
+							adding = AddRequest(address: ip ?? "", name: "\(UIDeviceName.current) · \(Date().formatted(date: .abbreviated, time: .omitted))")
+						}
+					} label: {
+						HStack {
+							Label("지금 내 IP 허용", systemImage: "location.fill")
+							if findingIP { Spacer(); ProgressView() }
+						}
+					}
+					Button { adding = AddRequest(address: "", name: "") } label: { Label("주소 직접 넣기", systemImage: "plus") }
+				} header: { Text("허용 IP 관리") } footer: {
+					Text("지금 내 IP 는 이 아이폰이 붙어 있는 망의 공인 IP 입니다. 다른 기기(노트북 등)로 접속할 거면 그 기기와 같은 와이파이에서 누르세요.")
+				}
+
+				Section {
+					if cloud.allow.isEmpty { Text("없음").foregroundStyle(.secondary) }
+					ForEach(cloud.allow) { item in
+						AllowRow(item: item)
+							.contextMenu {
+								Button("지우기", systemImage: "trash", role: .destructive) {
+									Task { await cloud.delete([item]) }
+								}
+							}
+					}
+				} header: { Text("허용 목록") } footer: {
+					if !cloud.allow.isEmpty { Text("길게 눌러 지웁니다. 모든 Mac 이 같은 목록을 씁니다.") }
+				}
+			}
+			.navigationTitle("설정")
+			.refreshable { await cloud.refresh() }
+			.sheet(item: $adding) { req in
+				AddSheet(request: req) { name, addr, hours in
+					Task { await cloud.add(name: name, address: addr, hours: hours) }
+				}
+			}
+		}
 	}
 }
 

@@ -12,7 +12,7 @@ enum CloudKeys {
 	static let allowType = "AllowEntry", statusType = "MacStatus", commandType = "MacCommand"
 }
 
-struct AllowItem: Identifiable, Hashable {
+struct AllowItem: Identifiable, Hashable, Codable {
 	var id: UUID
 	var name: String
 	var address: String
@@ -22,7 +22,7 @@ struct AllowItem: Identifiable, Hashable {
 	var isExpired: Bool { expires.map { $0 < Date() } ?? false }
 }
 
-struct MacItem: Identifiable, Hashable {
+struct MacItem: Identifiable, Hashable, Codable {
 	var id: String          // 맥 아이디
 	var name: String
 	var state: String       // on · off · paused · needsHelper · error
@@ -43,7 +43,7 @@ struct SentCommand: Hashable {
 @MainActor @Observable
 final class Cloud {
 	static let shared = Cloud()
-	private let db = CKContainer(identifier: CloudKeys.containerID).privateCloudDatabase
+	@ObservationIgnored private lazy var db = CKContainer(identifier: CloudKeys.containerID).privateCloudDatabase
 
 	private(set) var macs: [MacItem] = []
 	private(set) var allow: [AllowItem] = []
@@ -51,12 +51,50 @@ final class Cloud {
 	private(set) var lastRefresh: Date?
 	/// 맥 아이디 → 보낸 명령 (맥 상태의 commandHandled 가 sentAt 이상이 되면 반영됨)
 	private(set) var sent: [String: SentCommand] = [:]
-	private var refreshing = false
+	/// 지금 iCloud 에서 받는 중 (설정 탭의 동기화 표시)
+	private(set) var refreshing = false
+	/// 저장해 둔 목록도 없고 iCloud 에서도 아직 한 번도 못 받음 → "불러오는 중"
+	var loading: Bool { lastRefresh == nil && lastError == nil }
+
+	/// 마지막으로 받은 목록을 아이폰에 저장해 두고, 앱을 켜면 그걸로 먼저 화면을 그린다 (받아 오면 바꿈)
+	private struct Saved: Codable { var macs: [MacItem]; var allow: [AllowItem]; var at: Date }
+	private static let savedKey = "saved"
+
+	init() {
+		if let d = UserDefaults.standard.data(forKey: Self.savedKey), let s = try? JSONDecoder().decode(Saved.self, from: d) {
+			macs = s.macs; allow = s.allow; lastRefresh = s.at
+		}
+		#if DEBUG
+		if ProcessInfo.processInfo.arguments.contains("-demo") { loadDemo() }
+		#endif
+	}
+
+	#if DEBUG
+	/// 시뮬레이터에서 화면만 볼 때: 실행 인자 -demo 면 iCloud 대신 가짜 맥 둘
+	private var demo = false
+	func loadDemo() {
+		demo = true
+		let now = Date()
+		macs = [MacItem(id: "a", name: "Mac", state: "on", publicIP: "203.0.113.5", blockedToday: 449, reportedAt: now.addingTimeInterval(-54)),
+		        MacItem(id: "b", name: "MacBook", state: "paused", pausedUntil: now.addingTimeInterval(1800), publicIP: "198.51.100.7", blockedToday: 540262, reportedAt: now.addingTimeInterval(-11))]
+		allow = [AllowItem(id: UUID(), name: "집", address: "203.0.113.5", addedBy: "Mac", added: now),
+		         AllowItem(id: UUID(), name: "출장 호텔", address: "198.51.100.0/24", expires: now.addingTimeInterval(86400), addedBy: "iPhone", added: now)]
+		lastRefresh = now
+	}
+	#endif
+
+	private func save() {
+		guard let at = lastRefresh, let d = try? JSONEncoder().encode(Saved(macs: macs, allow: allow, at: at)) else { return }
+		UserDefaults.standard.set(d, forKey: Self.savedKey)
+	}
 
 	// MARK: 읽기
 
 	/// 영역 전체를 읽는다 (기록이 몇십 개라 매번 전부)
 	func refresh() async {
+		#if DEBUG
+		if demo { return }
+		#endif
 		guard !refreshing else { return }
 		refreshing = true
 		defer { refreshing = false }
@@ -81,11 +119,15 @@ final class Cloud {
 			self.allow = allow.sorted { $0.added > $1.added }
 			lastRefresh = Date()
 			lastError = nil
+			save()
 		} catch let e as CKError where e.code == .zoneNotFound {
-			// 아직 맥이 한 번도 안 붙음
+			// 아직 맥이 한 번도 안 붙음 — 제대로 받은 "없음" 이라 목록을 비운다
 			macs = []; allow = []
-			lastError = "아직 iCloud 에 iGate 맥이 없습니다. 맥에서 iGate 를 먼저 켜 주세요."
+			lastRefresh = Date()
+			lastError = nil
+			save()
 		} catch {
+			// 받지 못함 → 저장해 둔 목록 · 탭은 그대로 두고 오류만 보인다
 			lastError = error.localizedDescription
 		}
 	}
@@ -129,6 +171,7 @@ final class Cloud {
 		do {
 			_ = try await db.modifyRecords(saving: [r], deleting: [], savePolicy: .allKeys)
 			allow.insert(item, at: 0)
+			save()
 		} catch {
 			lastError = "허용 목록에 넣지 못함: \(error.localizedDescription)"
 		}
@@ -139,6 +182,7 @@ final class Cloud {
 			_ = try await db.modifyRecords(saving: [], deleting: items.map { CKRecord.ID(recordName: $0.id.uuidString, zoneID: CloudKeys.zoneID) })
 			let ids = Set(items.map(\.id))
 			allow.removeAll { ids.contains($0.id) }
+			save()
 		} catch {
 			lastError = "지우지 못함: \(error.localizedDescription)"
 		}
