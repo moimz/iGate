@@ -65,8 +65,10 @@ struct ContentView: View {
 struct MacPage: View {
 	let mac: MacItem
 	@State private var cloud = Cloud.shared
-	/// 큰 제목(아이콘 + 이름)이 보이는지 — 스크롤로 가려지면 제목바에 "● 이름" (사용자 2026-11-29)
-	@State private var headerVisible = true
+	/// 목록을 위로 민 거리. 큰 제목(아이콘 + 이름 + 알약)은 밀수록 흐려지고, 다 흐려지면 제목바에 "● 이름" (사용자 2026-11-29)
+	@State private var scrolled: CGFloat = 0
+	private static let fadeDistance: CGFloat = 44
+	private var headerOpacity: Double { Double(max(0, min(1, 1 - scrolled / Self.fadeDistance))) }
 
 	/// 맥이 보낸 기종 이름으로 고른다. 아직 안 보내는 맥(1.0.1 까지)은 노트북 (사용자 2026-11-29)
 	static func symbol(_ mac: MacItem) -> String {
@@ -115,7 +117,7 @@ struct MacPage: View {
 					.padding(.leading, -24)
 					.padding(.trailing, -20)
 					.padding(.bottom, 8)
-					.onScrollVisibilityChange(threshold: 0.3) { headerVisible = $0 }
+					.opacity(headerOpacity)
 				} footer: {
 					if stale { Text("6분 넘게 보고가 없습니다. 맥이 잠자고 있거나 iGate 가 꺼져 있을 수 있습니다.") }
 				}
@@ -146,14 +148,16 @@ struct MacPage: View {
 			}
 			.navigationTitle(mac.name)
 			.navigationBarTitleDisplayMode(.inline)
+			.onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in scrolled = y }
 			.toolbar {
 				ToolbarItem(placement: .principal) {
 					HStack(spacing: 6) {
 						Circle().fill(color).frame(width: 9, height: 9)
 						Text(mac.name).font(.headline)
 					}
-					.opacity(headerVisible ? 0 : 1)
-					.animation(.easeInOut(duration: 0.15), value: headerVisible)
+					// 제목바 가운데 제목 자리(작은 제목은 글자 말고 뷰도 됨)에 넣어 두고, 큰 제목이 다 흐려지면 보인다
+					.opacity(scrolled >= Self.fadeDistance ? 1 : 0)
+					.animation(.easeInOut(duration: 0.15), value: scrolled >= Self.fadeDistance)
 				}
 			}
 			.refreshable { await cloud.refresh() }
