@@ -84,10 +84,7 @@ struct MacPage: View {
 		NavigationStack {
 			List {
 				Section {
-					// 상태는 제목 줄 알약에 있어 첫 줄 "● 차단 중" 은 뺐다 (사용자 2026-11-29). 보낸 명령이 있을 때만 그 결과 줄
-					if cloud.sent[mac.id] != nil {
-						LabeledContent("명령") { sentLabel }
-					}
+					// 상태는 제목 줄 알약에 있어 첫 줄 "● 차단 중" 은 뺐다 (사용자 2026-11-29)
 					if mac.state == "paused", let until = pausedUntilText {
 						LabeledContent("일시정지", value: until)
 					}
@@ -105,12 +102,17 @@ struct MacPage: View {
 						Text(mac.name).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.6)
 						Spacer(minLength: 8)
 						// 상태 알약 (사용자 2026-11-29: "[아이콘] Mac [빈 공간] 초록 알약 안 차단 중")
-						Text(shortState)
-							.font(.subheadline.weight(.semibold))
-							.foregroundStyle(.white)
-							.padding(.horizontal, 12).padding(.vertical, 5)
-							.background(color, in: .capsule)
-							.fixedSize()
+						// 보낸 명령을 맥이 아직 반영 안 했으면 알약 대신 로딩 표시 (명령 줄은 안 둠, 사용자)
+						if pending {
+							ProgressView().padding(.trailing, 12)
+						} else {
+							Text(shortState)
+								.font(.subheadline.weight(.semibold))
+								.foregroundStyle(.white)
+								.padding(.horizontal, 12).padding(.vertical, 5)
+								.background(color, in: .capsule)
+								.fixedSize()
+						}
 					}
 					.foregroundStyle(Color(uiColor: .label))
 					.textCase(nil)
@@ -139,7 +141,11 @@ struct MacPage: View {
 			.toolbar {
 				ToolbarItem(placement: .principal) {
 					HStack(spacing: 6) {
-						Circle().fill(color).frame(width: 9, height: 9)
+						if pending {
+							ProgressView().controlSize(.mini)
+						} else {
+							Circle().fill(color).frame(width: 9, height: 9)
+						}
 						Text(mac.name).font(.headline)
 					}
 					// 제목바 가운데 제목 자리(작은 제목은 글자 말고 뷰도 됨)에 넣어 두고, 큰 제목이 다 흐려지면 보인다
@@ -150,18 +156,16 @@ struct MacPage: View {
 				ToolbarItem(placement: .topBarTrailing) {
 					Menu {
 						if mac.state == "on" {
-							Section("맥은 30초 안에 받아 적용합니다") {
+							Section {
 								Button("30분 일시정지", systemImage: "pause.circle") { send("pause", 30) }
 								Button("1시간 일시정지", systemImage: "pause.circle") { send("pause", 60) }
 								Button("다시 켤 때까지 일시정지", systemImage: "pause.circle") { send("pause", 0) }
 							}
-							Section("끄면 누구나 접속할 수 있습니다") {
+							Section {
 								Button("차단 끄기", systemImage: "shield.slash", role: .destructive) { send("off") }
 							}
 						} else {
-							Section("맥은 30초 안에 받아 적용합니다") {
-								Button("차단 켜기", systemImage: "shield.lefthalf.filled") { send("on") }
-							}
+							Button("차단 켜기", systemImage: "shield.lefthalf.filled") { send("on") }
 						}
 					} label: {
 						Image(systemName: "switch.2")
@@ -172,25 +176,11 @@ struct MacPage: View {
 		}
 	}
 
-	@ViewBuilder private var sentLabel: some View {
-		if let s = cloud.sent[mac.id] {
-			if cloud.handled(mac) {
-				Label("반영됨", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.green)
-			} else {
-				HStack(spacing: 4) {
-					ProgressView().controlSize(.small)
-					Text("\(name(s.action)) 보내는 중").font(.footnote).foregroundStyle(.secondary)
-				}
-			}
-		}
-	}
+	/// 보낸 명령을 맥이 아직 반영 안 함
+	private var pending: Bool { cloud.sent[mac.id] != nil && !cloud.handled(mac) }
 
 	private func send(_ action: String, _ minutes: Int = 0) {
 		Task { await cloud.send(action, minutes: minutes, to: mac) }
-	}
-
-	private func name(_ action: String) -> String {
-		switch action { case "off": "끄기"; case "on": "켜기"; default: "일시정지" }
 	}
 
 	/// 맥은 적어도 5분마다 보고한다 → 6분 넘게 없으면 맥이 자거나 iGate 가 꺼졌을 수 있어 회색으로

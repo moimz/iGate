@@ -105,6 +105,7 @@ final class Cloud {
 		        MacItem(id: "b", name: "MacBook", state: "paused", pausedUntil: now.addingTimeInterval(1800), publicIP: "198.51.100.7", blockedToday: 540262, reportedAt: now.addingTimeInterval(-11))]
 		allow = [AllowItem(id: UUID(), name: "집", address: "203.0.113.5", addedBy: "Mac", added: now),
 		         AllowItem(id: UUID(), name: "출장 호텔", address: "198.51.100.0/24", expires: now.addingTimeInterval(86400), addedBy: "iPhone", added: now)]
+		sent["b"] = SentCommand(action: "on", minutes: 0, sentAt: now)   // MacBook 은 명령 기다리는 중
 		lastRefresh = now
 	}
 	#endif
