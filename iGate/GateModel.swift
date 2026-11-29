@@ -31,7 +31,7 @@ final class GateModel {
 
 	/// 막기 켜짐 (사용자가 켠 상태. 잠깐 끄기 중이어도 true)
 	var enabled: Bool { didSet { changed() } }
-	/// 잠깐 끄기 끝나는 시각. nil = 잠깐 끄기 아님, .distantFuture = 다시 켤 때까지
+	/// 잠깐 끄기 끝나는 시각. nil = 잠깐 끄기 아님, .distantFuture = 무기한
 	var pausedUntil: Date? { didSet { changed() } }
 	var allow: [AllowEntry] { didSet { changed() } }
 	/// 앱이 뜰 때(로그인 · 직접 실행 모두) 막기를 켠다. 끄면 뜰 때 막기를 끈다 — 지난 막기 상태는 이어지지 않는다

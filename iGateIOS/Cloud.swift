@@ -167,7 +167,7 @@ final class Cloud {
 
 	// MARK: 명령
 
-	/// off · on · pause(minutes, 0 = 다시 켤 때까지)
+	/// off · on · pause(minutes, 0 = 무기한)
 	func send(_ action: String, minutes: Int = 0, to mac: MacItem) async {
 		let now = Date()
 		let rec = CKRecord(recordType: CloudKeys.commandType, recordID: CKRecord.ID(recordName: "command-\(mac.id)", zoneID: CloudKeys.zoneID))

@@ -159,13 +159,13 @@ struct MacPage: View {
 							Section {
 								Button("30분 일시정지", systemImage: "pause.circle") { send("pause", 30) }
 								Button("1시간 일시정지", systemImage: "pause.circle") { send("pause", 60) }
-								Button("다시 켤 때까지 일시정지", systemImage: "pause.circle") { send("pause", 0) }
+								Button("무기한 일시정지", systemImage: "pause.circle") { send("pause", 0) }
 							}
 							Section {
-								Button("차단 끄기", systemImage: "shield.slash", role: .destructive) { send("off") }
+								Button("차단 해제", systemImage: "shield.slash", role: .destructive) { send("off") }
 							}
 						} else {
-							Button("차단 켜기", systemImage: "shield.lefthalf.filled") { send("on") }
+							Button("차단 시작", systemImage: "shield.lefthalf.filled") { send("on") }
 						}
 					} label: {
 						Image(systemName: "switch.2")
@@ -207,10 +207,10 @@ struct MacPage: View {
 		}
 	}
 
-	/// 일시정지 끝 시각 ("다시 켤 때까지" 면 그 말)
+	/// 일시정지 끝 시각 ("무기한" 이면 그 말)
 	private var pausedUntilText: String? {
 		guard let u = mac.pausedUntil else { return nil }
-		if u > Date.distantFuture.addingTimeInterval(-1) { return "다시 켤 때까지" }
+		if u > Date.distantFuture.addingTimeInterval(-1) { return "무기한" }
 		return u.formatted(date: .omitted, time: .shortened) + " 까지"
 	}
 

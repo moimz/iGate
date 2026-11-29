@@ -169,7 +169,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 			pause.title = "차단 일시정지"
 			pause.action = nil
 			let sub = NSMenu()
-			for (title, minutes) in [("30분", 30), ("1시간", 60), ("다시 켤 때까지", -1)] {
+			for (title, minutes) in [("30분", 30), ("1시간", 60), ("무기한", -1)] {
 				let it = action(title, #selector(pauseFor(_:)))
 				it.tag = minutes
 				sub.addItem(it)

@@ -5,7 +5,7 @@ import Observation
 /// iCloud(CloudKit 개인 DB, 컨테이너 iCloud.com.moimz.iGate, 영역 "Gate") 동기화. 메뉴 막대 앱이 한다 (관리자 에이전트는 pf 만).
 /// - 허용 목록: 모든 기기가 하나를 같이 쓴다 (`AllowEntry`, 기록 이름 = 항목 id)
 /// - 맥 상태: 이 맥만 쓴다 (`MacStatus`, 기록 이름 "status-<맥 id>")
-/// - 맥 명령: 아이폰만 쓴다 (`MacCommand`, 기록 이름 "command-<맥 id>") → 이 맥이 받아 차단 끄기 · 켜기 · 일시정지
+/// - 맥 명령: 아이폰만 쓴다 (`MacCommand`, 기록 이름 "command-<맥 id>") → 이 맥이 받아 차단 해제 · 시작 · 일시정지
 /// 30초마다 영역의 바뀐 것만 받아 온다(푸시는 맥에서 늦게 오기도 해서 아직 안 씀). Ai/iGate.md "3단계".
 @MainActor @Observable
 final class CloudSync {
