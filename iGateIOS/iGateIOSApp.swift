@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// iGate 아이폰: 맥마다 탭 하나(차단 상태 보기 · 원격으로 끄기 · 켜기 · 일시정지) + 설정 탭(동기화 · 허용 목록 관리).
-/// 탭은 좌우로 밀어 넘기고, 아래쪽 탭바는 직접 그린다(기본 탭바는 밀어 넘기기가 없어서, 사용자 2026-11-29).
+/// 기본 탭바 (밀어 넘기는 화면 + 직접 그린 탭바는 어색해 되돌림, 사용자 2026-11-29).
 /// 맥이 30초마다 명령을 받아 적용하고 상태에 "처리한 명령 시각" 을 적으면 여기서 "반영됨" 을 보인다. Ai/iGate.md "3단계".
 @main
 struct IGateIOSApp: App {
@@ -53,56 +53,10 @@ struct ContentView: View {
 	private var pager: some View {
 		TabView(selection: $selection) {
 			ForEach(cloud.macs) { mac in
-				MacPage(mac: mac).tag(mac.id)
+				Tab(mac.name, systemImage: MacPage.symbol(mac), value: mac.id) { MacPage(mac: mac) }
 			}
-			SettingsPage().tag(Self.settingsTab)
+			Tab("설정", systemImage: "gearshape", value: Self.settingsTab) { SettingsPage() }
 		}
-		.tabViewStyle(.page(indexDisplayMode: .never))
-		.safeAreaInset(edge: .bottom) {
-			BottomBar(macs: cloud.macs, selection: $selection)
-		}
-		.sensoryFeedback(.selection, trigger: selection)
-	}
-}
-
-// MARK: - 아래쪽 탭바
-
-struct BottomBar: View {
-	let macs: [MacItem]
-	@Binding var selection: String
-
-	var body: some View {
-		HStack(spacing: 0) {
-			ForEach(macs) { mac in
-				item(mac.name, MacPage.symbol(mac), mac.id)
-			}
-			item("설정", "gearshape", ContentView.settingsTab)
-		}
-		.padding(4)
-		.glassEffect(.regular.interactive(), in: .capsule)
-		.padding(.horizontal, 24)
-		.padding(.bottom, 4)
-	}
-
-	private func item(_ title: String, _ symbol: String, _ tag: String) -> some View {
-		let on = selection == tag
-		return Button {
-			withAnimation(.snappy) { selection = tag }
-		} label: {
-			VStack(spacing: 2) {
-				Image(systemName: symbol).font(.system(size: 19))
-					.frame(height: 24)
-				Text(title).font(.caption2.weight(.medium)).lineLimit(1)
-			}
-			.foregroundStyle(on ? Color.accentColor : .primary)
-			.frame(maxWidth: .infinity)
-			.padding(.vertical, 7)
-			.background {
-				if on { Capsule().fill(.primary.opacity(0.08)) }
-			}
-			.contentShape(.capsule)
-		}
-		.buttonStyle(.plain)
 	}
 }
 
@@ -266,6 +220,9 @@ struct SettingsPage: View {
 					if cloud.allow.isEmpty { Text("없음").foregroundStyle(.secondary) }
 					ForEach(cloud.allow) { item in
 						AllowRow(item: item)
+							.swipeActions {
+								Button("지우기", role: .destructive) { Task { await cloud.delete([item]) } }
+							}
 							.contextMenu {
 								Button("지우기", systemImage: "trash", role: .destructive) {
 									Task { await cloud.delete([item]) }
@@ -273,7 +230,7 @@ struct SettingsPage: View {
 							}
 					}
 				} header: { Text("허용 목록") } footer: {
-					if !cloud.allow.isEmpty { Text("길게 눌러 지웁니다. 모든 Mac 이 같은 목록을 씁니다.") }
+					if !cloud.allow.isEmpty { Text("밀거나 길게 눌러 지웁니다. 모든 Mac 이 같은 목록을 씁니다.") }
 				}
 			}
 			.navigationTitle("설정")
