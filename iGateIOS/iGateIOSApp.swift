@@ -274,7 +274,19 @@ struct SettingsPage: View {
 					}
 				}
 
-				Section {
+				// 허용 목록 + 넣기 버튼을 한 그룹으로: 목록 먼저, 그 아래 버튼 (사용자 2026-11-29)
+				Section("허용 IP") {
+					ForEach(cloud.allow) { item in
+						AllowRow(item: item)
+							.swipeActions {
+								Button("지우기", role: .destructive) { Task { await cloud.delete([item]) } }
+							}
+							.contextMenu {
+								Button("지우기", systemImage: "trash", role: .destructive) {
+									Task { await cloud.delete([item]) }
+								}
+							}
+					}
 					Button {
 						Task {
 							findingIP = true
@@ -289,25 +301,6 @@ struct SettingsPage: View {
 						}
 					}
 					Button { adding = AddRequest(address: "", name: "") } label: { Label("주소 직접 넣기", systemImage: "plus") }
-				} header: { Text("허용 IP 관리") } footer: {
-					Text("지금 내 IP 는 이 아이폰이 붙어 있는 망의 공인 IP 입니다. 다른 기기(노트북 등)로 접속할 거면 그 기기와 같은 와이파이에서 누르세요.")
-				}
-
-				Section {
-					if cloud.allow.isEmpty { Text("없음").foregroundStyle(.secondary) }
-					ForEach(cloud.allow) { item in
-						AllowRow(item: item)
-							.swipeActions {
-								Button("지우기", role: .destructive) { Task { await cloud.delete([item]) } }
-							}
-							.contextMenu {
-								Button("지우기", systemImage: "trash", role: .destructive) {
-									Task { await cloud.delete([item]) }
-								}
-							}
-					}
-				} header: { Text("허용 목록") } footer: {
-					if !cloud.allow.isEmpty { Text("밀거나 길게 눌러 지웁니다. 모든 Mac 이 같은 목록을 씁니다.") }
 				}
 			}
 			.navigationTitle("설정")
@@ -325,19 +318,25 @@ struct SettingsPage: View {
 
 struct AllowRow: View {
 	let item: AllowItem
+	/// 한 줄: IP [이름 회색 라벨] … 만료 (넣기 버튼과 같은 높이, 넣은 기기는 안 보임 — 사용자 2026-11-29)
 	var body: some View {
-		VStack(alignment: .leading, spacing: 2) {
-			HStack {
-				Text(item.name).foregroundStyle(item.isExpired ? .secondary : .primary)
-				Spacer()
-				Text(expiry).font(.footnote).foregroundStyle(item.isExpired ? .red : .secondary)
+		HStack(spacing: 8) {
+			Text(item.address).monospacedDigit().lineLimit(1)
+				.foregroundStyle(item.isExpired ? .secondary : .primary)
+			Text(item.name)
+				.font(.caption.weight(.medium)).lineLimit(1)
+				.foregroundStyle(.secondary)
+				.padding(.horizontal, 7).padding(.vertical, 2)
+				.background(.quaternary, in: .capsule)
+			Spacer(minLength: 4)
+			if let expiry {
+				Text(expiry).font(.footnote).foregroundStyle(item.isExpired ? .red : .secondary).lineLimit(1)
 			}
-			Text(item.address).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-			if !item.addedBy.isEmpty { Text(item.addedBy).font(.caption2).foregroundStyle(.tertiary) }
 		}
 	}
-	private var expiry: String {
-		guard let d = item.expires else { return "계속" }
+	/// 계속이면 안 보임
+	private var expiry: String? {
+		guard let d = item.expires else { return nil }
 		return item.isExpired ? "지남" : d.formatted(.relative(presentation: .named))
 	}
 }
