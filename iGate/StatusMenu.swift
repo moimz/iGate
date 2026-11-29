@@ -124,7 +124,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 				let row = MenuLineView(left: "\(flag.isEmpty ? "" : flag + " ")\(ip)", right: "\(b.count.formatted())회") {
 					SettingsRequest.addAllow(address: ip)
 				}
-				row.toolTip = "눌러서 허용 목록에 넣기"
+				row.toolTip = "클릭하면 허용 목록에 추가"
 				let it = NSMenuItem()
 				it.view = row
 				menu.addItem(it)
@@ -146,7 +146,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		settings.keyEquivalent = ","
 		menu.addItem(settings)
 		let quit = action("iGate 종료", #selector(quit))
-		quit.toolTip = "끄면 차단도 멈춥니다"
+		quit.toolTip = "종료하면 차단도 중지됩니다"
 		quit.keyEquivalent = "q"
 		menu.addItem(quit)
 	}
@@ -161,7 +161,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		guard let pause = pauseItem else { return }
 		pause.isHidden = !m.enabled
 		if state == .paused {
-			pause.title = "일시정지 풀기"
+			pause.title = "일시정지 해제"
 			pause.action = #selector(resume)
 			pause.target = self
 			pause.submenu = nil

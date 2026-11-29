@@ -166,7 +166,7 @@ struct AllowListPage: View {
 			}
 			.overlay {
 				if model.allow.isEmpty {
-					Text("허용한 주소가 없습니다.\n밖에서 들어올 곳의 IP 를 + 로 넣으세요.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+					Text("허용한 주소가 없습니다.\n외부에서 접속할 IP 를 + 로 추가하세요.").multilineTextAlignment(.center).foregroundStyle(.secondary)
 				}
 			}
 			HStack(spacing: 0) {
@@ -180,7 +180,7 @@ struct AllowListPage: View {
 			Divider()
 			VStack(alignment: .leading, spacing: 4) {
 				Text("항상 허용하는 IP 대역").font(.headline)
-				ForEach(GateModel.alwaysAllow + [("이 Mac 이 붙은 망", LocalNetworks.current().joined(separator: ", "))], id: \.0) { name, addr in
+				ForEach(GateModel.alwaysAllow + [("이 Mac 의 네트워크", LocalNetworks.current().joined(separator: ", "))], id: \.0) { name, addr in
 					HStack {
 						Text(name).frame(width: 150, alignment: .leading)
 						Text(addr.isEmpty ? "없음" : addr).foregroundStyle(.secondary).monospacedDigit()
@@ -273,10 +273,10 @@ struct BlockLogPage: View {
 				Text(summary).foregroundStyle(.secondary)
 				Spacer()
 				// 기록은 계속 쌓인다 → 지우기: 모두 · 하루치만 남기기 · 한 달치만 남기기 (사용자 2026-11-29)
-				Menu("기록 지우기…") {
-					Button("모두 지우기") { clear(nil) }
-					Button("하루 지난 기록 지우기") { clear(Date().addingTimeInterval(-24 * 3600)) }
-					Button("한 달 지난 기록 지우기") { clear(Calendar.current.date(byAdding: .month, value: -1, to: Date())) }
+				Menu("기록 삭제…") {
+					Button("전체 삭제") { clear(nil) }
+					Button("하루 지난 기록 삭제") { clear(Date().addingTimeInterval(-24 * 3600)) }
+					Button("한 달 지난 기록 삭제") { clear(Calendar.current.date(byAdding: .month, value: -1, to: Date())) }
 				}
 				.fixedSize()
 				.disabled(model.blocked.isEmpty)
@@ -296,12 +296,12 @@ struct BlockLogPage: View {
 			}
 			.contextMenu(forSelectionType: BlockedSource.ID.self) { ids in
 				if let ip = ids.first {
-					Button("허용 목록에 넣기…") { SettingsRequest.addAllow(address: ip) }
+					Button("허용 목록에 추가…") { SettingsRequest.addAllow(address: ip) }
 				}
 			}
 			.overlay {
 				if model.blocked.isEmpty {
-					Text(model.helperInstalled ? "아직 차단한 연결이 없습니다." : "관리자 에이전트를 설치하면 차단한 연결이 IP 별로 여기 쌓입니다.")
+					Text(model.helperInstalled ? "아직 차단한 연결이 없습니다." : "관리자 에이전트를 설치하면 차단한 연결이 IP 별로 여기에 기록됩니다.")
 						.foregroundStyle(.secondary)
 				}
 			}

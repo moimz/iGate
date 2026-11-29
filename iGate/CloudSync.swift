@@ -1,5 +1,6 @@
 import CloudKit
 import Foundation
+import IOKit
 import Observation
 
 /// iCloud(CloudKit 개인 DB, 컨테이너 iCloud.com.moimz.iGate, 영역 "Gate") 동기화. 메뉴 막대 앱이 한다 (관리자 에이전트는 pf 만).
@@ -73,7 +74,7 @@ final class CloudSync {
 			lastError = nil
 		} catch let e as CKError where e.code == .changeTokenExpired {
 			changeToken = nil
-			lastError = "다시 받는 중"
+			lastError = "다시 동기화 중"
 		} catch let e as CKError where e.code == .zoneNotFound || e.code == .userDeletedZone {
 			UserDefaults.standard.set(false, forKey: "cloudZoneReady")
 			changeToken = nil
@@ -152,7 +153,7 @@ final class CloudSync {
 		cloudAllow[e.id.uuidString] = e
 		Task {
 			do { _ = try await Self.database.modifyRecords(saving: [Self.record(e)], deleting: [], savePolicy: .allKeys) }
-			catch { lastError = "iCloud 올리기 실패: \(error.localizedDescription)" }
+			catch { lastError = "iCloud 업로드 실패: \(error.localizedDescription)" }
 		}
 	}
 
@@ -160,7 +161,7 @@ final class CloudSync {
 		for id in ids { cloudAllow[id.uuidString] = nil }
 		Task {
 			do { _ = try await Self.database.modifyRecords(saving: [], deleting: ids.map { CKRecord.ID(recordName: $0.uuidString, zoneID: Self.zoneID) }) }
-			catch { lastError = "iCloud 지우기 실패: \(error.localizedDescription)" }
+			catch { lastError = "iCloud 삭제 실패: \(error.localizedDescription)" }
 		}
 	}
 
@@ -186,7 +187,9 @@ final class CloudSync {
 		case .needsHelper: "needsHelper"
 		case .error: "error"
 		}
+		let recent = Self.recentJSON(m.blocked)
 		let fields: [String: String] = [
+			"recent": recent,
 			"state": state, "publicIP": m.externalIP ?? "", "blockedToday": "\(m.blockedToday)",
 			"pausedUntil": m.pausedUntil.map { "\($0.timeIntervalSince1970)" } ?? "",
 			"handled": handledCommand.map { "\($0.timeIntervalSince1970)" } ?? "",
@@ -202,9 +205,32 @@ final class CloudSync {
 		rec["reportedAt"] = Date()
 		rec["allowAppliedAt"] = Date()
 		rec["commandHandled"] = handledCommand
+		rec["model"] = Self.model
+		rec["recentBlocked"] = recent
 		_ = try await Self.database.modifyRecords(saving: [rec], deleting: [], savePolicy: .allKeys)
 		lastStatus = fields
 		lastStatusWrite = Date()
+	}
+
+	/// 기종 이름 "Mac mini (2024)" — 아이폰 탭 아이콘 (1.0.2). `hw.model` 은 "Mac16,11" 이라 IOPlatformExpertDevice 의 product-name 을 쓴다
+	nonisolated static let model: String = {
+		let dev = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+		guard dev != 0 else { return "" }
+		defer { IOObjectRelease(dev) }
+		guard let d = IORegistryEntryCreateCFProperty(dev, "product-name" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Data
+		else { return "" }
+		return String(decoding: d, as: UTF8.self).trimmingCharacters(in: .controlCharacters.union(.whitespaces))
+	}()
+
+	/// 최근 차단한 IP 60개 (새것부터) → `recentBlocked` JSON. 아이폰 `RecentBlock` 과 같은 형식 — 바꾸면 양쪽
+	/// [{"a":IP,"c":나라,"n":횟수,"t":1970초,"p":[TCP],"u":[UDP]}]
+	private struct RecentBlock: Encodable { var a: String; var c: String?; var n: Int; var t: Int; var p: [Int]; var u: [Int] }
+	static func recentJSON(_ blocked: [BlockedSource]) -> String {
+		let list = blocked.sorted { $0.last > $1.last }.prefix(60).map {
+			RecentBlock(a: $0.address, c: GeoIP.shared.country($0.address), n: $0.count, t: Int($0.last.timeIntervalSince1970), p: $0.ports, u: $0.udpPorts)
+		}
+		guard let d = try? JSONEncoder().encode(Array(list)) else { return "[]" }
+		return String(decoding: d, as: UTF8.self)
 	}
 
 	// MARK: 기록 ↔ 항목
