@@ -13,6 +13,8 @@ struct BlockedSource: Identifiable, Hashable {
 	var ports: [Int]
 	var udpPorts: [Int]
 	var count: Int
+	/// 오늘 횟수 (최근 접속이 오늘이 아니면 0)
+	var today: Int
 
 	/// "5900, 22 · UDP 1900"
 	var portText: String {
@@ -46,7 +48,8 @@ final class GateModel {
 	var helperError: String?
 	var helperInstalled: Bool { registration == .enabled && helper != nil }
 	var blocked: [BlockedSource] {
-		(helper?.blocked ?? []).map { BlockedSource(address: $0.address, first: $0.first, last: $0.last, ports: $0.ports, udpPorts: $0.udpPorts, count: $0.count) }
+		(helper?.blocked ?? []).map { BlockedSource(address: $0.address, first: $0.first, last: $0.last, ports: $0.ports, udpPorts: $0.udpPorts, count: $0.count,
+		                                       today: Calendar.current.isDateInToday($0.last) ? ($0.today ?? 0) : 0) }
 	}
 
 	var config: GateConfig { GateConfig(enabled: enabled, pausedUntil: pausedUntil, allow: allow) }
@@ -70,8 +73,7 @@ final class GateModel {
 
 	var activeAllowCount: Int { allow.filter { !$0.isExpired }.count }
 	var blockedToday: Int {
-		let start = Calendar.current.startOfDay(for: Date())
-		return blocked.filter { $0.last >= start }.reduce(0) { $0 + $1.count }
+		blocked.reduce(0) { $0 + $1.today }
 	}
 
 	private let defaults = UserDefaults.standard

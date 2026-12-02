@@ -336,6 +336,7 @@ final class Gate {
 		if let seen = recentSYN[src], now.timeIntervalSince(seen) < 120 { return }   // 같은 접속의 재전송 (UDP 는 같은 보낸 쪽 포트의 2분 안 패킷)
 		recentSYN[src] = now
 		var b = blocked[ip] ?? HelperStatus.Blocked(address: ip, first: now, last: now, ports: [], udpPorts: [], count: 0)
+		b.today = Calendar.current.isDate(b.last, inSameDayAs: now) ? (b.today ?? 0) + 1 : 1
 		b.last = now
 		b.count += 1
 		if udp {

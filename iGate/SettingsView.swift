@@ -292,8 +292,10 @@ struct BlockLogPage: View {
 					.width(min: 110, ideal: 130)
 				TableColumn("포트") { b in Text(b.portText).monospacedDigit().lineLimit(1) }
 					.width(min: 60, ideal: 100)
-				TableColumn("횟수") { b in Text(b.count.formatted()).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
-					.width(min: 44, ideal: 50, max: 70)
+				TableColumn("오늘") { b in Text(b.today == 0 ? "" : b.today.formatted()).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
+					.width(min: 50, ideal: 60)
+				TableColumn("전체") { b in Text(b.count.formatted()).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
+					.width(min: 50, ideal: 70, max: 100)
 			}
 			.contextMenu(forSelectionType: BlockedSource.ID.self) { ids in
 				if let ip = ids.first {

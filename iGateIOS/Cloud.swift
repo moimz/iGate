@@ -42,12 +42,14 @@ struct MacItem: Identifiable, Hashable, Codable {
 struct RecentBlock: Codable, Hashable, Identifiable {
 	var a: String        // IP
 	var c: String?       // 나라 코드 (맥이 RIR 자료로 찾음)
-	var n: Int           // 횟수
+	var n: Int           // 전체 횟수
+	var d: Int?          // 오늘 횟수 (맥이 올린 때 기준. 최근 접속이 오늘이 아니면 0 으로 본다)
 	var t: Double        // 마지막 시각 (1970 기준 초)
 	var p: [Int]?        // TCP 포트
 	var u: [Int]?        // UDP 포트
 	var id: String { a }
 	var last: Date { Date(timeIntervalSince1970: t) }
+	var today: Int { Calendar.current.isDateInToday(last) ? (d ?? 0) : 0 }
 	var flag: String {
 		guard let c, c.count == 2 else { return "" }
 		return String(String.UnicodeScalarView(c.uppercased().unicodeScalars.compactMap { Unicode.Scalar(127397 + $0.value) }))
@@ -99,9 +101,9 @@ final class Cloud {
 		let t = now.timeIntervalSince1970
 		macs = [MacItem(id: "a", name: "Mac", state: "on", publicIP: "203.0.113.5", blockedToday: 449, reportedAt: now.addingTimeInterval(-54),
 		                model: "Mac mini (2024)",
-		                recent: [RecentBlock(a: "45.115.26.12", c: "CN", n: 4890, t: t - 40, p: [5900], u: []),
-		                         RecentBlock(a: "103.47.145.8", c: "HK", n: 312, t: t - 300, p: [5900, 22], u: []),
-		                         RecentBlock(a: "66.132.172.134", c: "US", n: 3, t: t - 3600, p: [548], u: [5353])]),
+		                recent: [RecentBlock(a: "45.115.26.12", c: "CN", n: 4890, d: 1200, t: t - 40, p: [5900], u: []),
+		                         RecentBlock(a: "103.47.145.8", c: "HK", n: 312, d: 40, t: t - 300, p: [5900, 22], u: []),
+		                         RecentBlock(a: "66.132.172.134", c: "US", n: 3, d: 1, t: t - 3600, p: [548], u: [5353])]),
 		        MacItem(id: "b", name: "MacBook", state: "paused", pausedUntil: now.addingTimeInterval(1800), publicIP: "198.51.100.7", blockedToday: 540262, reportedAt: now.addingTimeInterval(-11))]
 		allow = [AllowItem(id: UUID(), name: "집", address: "203.0.113.5", addedBy: "Mac", added: now),
 		         AllowItem(id: UUID(), name: "출장 호텔", address: "198.51.100.0/24", expires: now.addingTimeInterval(86400), addedBy: "iPhone", added: now)]

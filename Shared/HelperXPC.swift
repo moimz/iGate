@@ -80,6 +80,8 @@ struct HelperStatus: Codable {
 		var ports: [Int]
 		var udpPorts: [Int]
 		var count: Int
+		/// last 와 같은 날의 횟수 (날이 바뀐 뒤 처음 오면 0 부터). 옛 기록 · 옛 도우미는 nil
+		var today: Int?
 	}
 }
 

@@ -225,10 +225,10 @@ final class CloudSync {
 
 	/// 최근 차단한 IP 60개 (새것부터) → `recentBlocked` JSON. 아이폰 `RecentBlock` 과 같은 형식 — 바꾸면 양쪽
 	/// [{"a":IP,"c":나라,"n":횟수,"t":1970초,"p":[TCP],"u":[UDP]}]
-	private struct RecentBlock: Encodable { var a: String; var c: String?; var n: Int; var t: Int; var p: [Int]; var u: [Int] }
+	private struct RecentBlock: Encodable { var a: String; var c: String?; var n: Int; var d: Int; var t: Int; var p: [Int]; var u: [Int] }
 	static func recentJSON(_ blocked: [BlockedSource]) -> String {
 		let list = blocked.sorted { $0.last > $1.last }.prefix(60).map {
-			RecentBlock(a: $0.address, c: GeoIP.shared.country($0.address), n: $0.count, t: Int($0.last.timeIntervalSince1970), p: $0.ports, u: $0.udpPorts)
+			RecentBlock(a: $0.address, c: GeoIP.shared.country($0.address), n: $0.count, d: $0.today, t: Int($0.last.timeIntervalSince1970), p: $0.ports, u: $0.udpPorts)
 		}
 		guard let d = try? JSONEncoder().encode(Array(list)) else { return "[]" }
 		return String(decoding: d, as: UTF8.self)

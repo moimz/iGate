@@ -226,7 +226,7 @@ struct RecentRow: View {
 				Text(item.flag.isEmpty ? "🏳️" : item.flag)
 				Text(item.a).monospacedDigit().textSelection(.enabled)
 				Spacer()
-				Text("\(item.n.formatted())회").monospacedDigit().foregroundStyle(.secondary)
+				Text("오늘 \(item.today.formatted())회").monospacedDigit().foregroundStyle(.secondary)
 			}
 			Text(detail).font(.footnote).foregroundStyle(.secondary)
 		}
@@ -234,8 +234,10 @@ struct RecentRow: View {
 	private var detail: String {
 		var ports = (item.p ?? []).map(String.init)
 		ports += (item.u ?? []).map { "UDP \($0)" }
-		let when = item.last.formatted(.relative(presentation: .named))
-		return ports.isEmpty ? when : ports.joined(separator: ", ") + " · " + when
+		var parts = ["전체 \(item.n.formatted())회"]
+		if !ports.isEmpty { parts.append(ports.joined(separator: ", ")) }
+		parts.append(item.last.formatted(.relative(presentation: .named)))
+		return parts.joined(separator: " · ")
 	}
 }
 
