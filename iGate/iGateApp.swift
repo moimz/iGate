@@ -45,6 +45,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		}
 	}
 
+	/// 창이 없을 때 ⌘Q 는 무시한다: 다른 앱을 ⌘Q 로 끄다 두 번 눌리면 앞으로 나온 iGate 가 꺼져 차단도 멈춘다(2026-12-01 22:03).
+	/// 메뉴 "종료" · 로그아웃 · 업데이트는 키 입력이 아니라 그대로 끈다. 설정 창이 떠 있으면 ⌘Q 로 끌 수 있다.
+	func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+		guard let e = NSApp.currentEvent, e.type == .keyDown, e.modifierFlags.contains(.command) else { return .terminateNow }
+		let hasWindow = NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) }
+		return hasWindow ? .terminateNow : .terminateCancel
+	}
+
 	/// Finder · Spotlight 에서 이미 떠 있는 iGate 를 다시 열면 설정 창
 	func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
 		Self.openSettings()
