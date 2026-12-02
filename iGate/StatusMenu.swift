@@ -147,7 +147,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 		menu.addItem(settings)
 		let quit = action("iGate 종료", #selector(quit))
 		quit.toolTip = "종료하면 차단도 중지됩니다"
-		quit.keyEquivalent = "q"
 		menu.addItem(quit)
 	}
 
