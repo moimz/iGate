@@ -285,17 +285,17 @@ struct BlockLogPage: View {
 			.padding(12)
 			Table(model.blocked.sorted { $0.last > $1.last }) {
 				TableColumn("IP") { b in IPLabel(address: b.address) }
-					.width(min: 150, ideal: 170)
+					.width(min: 130, ideal: 150)
 				TableColumn("최초 접속") { b in Text(shortDate(b.first)).foregroundStyle(.secondary).monospacedDigit() }
-					.width(min: 110, ideal: 130)
+					.width(min: 100, ideal: 115)
 				TableColumn("최근 접속") { b in Text(shortDate(b.last)).foregroundStyle(.secondary).monospacedDigit() }
-					.width(min: 110, ideal: 130)
+					.width(min: 100, ideal: 115)
 				TableColumn("포트") { b in Text(b.portText).monospacedDigit().lineLimit(1) }
-					.width(min: 60, ideal: 100)
+					.width(min: 60, ideal: 110)
 				TableColumn("오늘") { b in Text(b.today == 0 ? "" : b.today.formatted()).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
-					.width(min: 50, ideal: 60)
+					.width(min: 36, ideal: 48, max: 60)
 				TableColumn("전체") { b in Text(b.count.formatted()).monospacedDigit().frame(maxWidth: .infinity, alignment: .trailing) }
-					.width(min: 50, ideal: 70, max: 100)
+					.width(min: 44, ideal: 64, max: 80)
 			}
 			.contextMenu(forSelectionType: BlockedSource.ID.self) { ids in
 				if let ip = ids.first {
