@@ -5,10 +5,37 @@ import SwiftUI
 /// 맥이 30초마다 명령을 받아 적용하고 상태에 "처리한 명령 시각" 을 적으면 여기서 "반영됨" 을 보인다. Ai/iGate.md "3단계".
 @main
 struct IGateIOSApp: App {
+	@UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
 	var body: some Scene {
 		WindowGroup {
 			ContentView()
 		}
+		// 앱을 안 열어도 가끔 받아 둔다: iOS 가 정하는 때(보통 한 시간 넘게 간격) 깨워 준다
+		.backgroundTask(.appRefresh(Cloud.refreshTaskID)) {
+			await Cloud.shared.refresh()
+			await Cloud.scheduleAppRefresh()
+		}
+	}
+}
+
+/// 앱을 안 열어도 갱신 (2026-12-14, 사용자 요청)
+/// - iCloud 영역이 바뀌면(맥이 30초마다 상태를 씀) iCloud 가 조용한 알림(소리 · 배너 없음)을 보내고, 받으면 바뀐 것만 받아 둔다.
+///   조용한 알림은 iOS 가 배터리를 보며 몇 번만 깨운다(대략 한 시간에 몇 번). 앱을 위로 밀어 끄면 다시 열 때까지 안 깨운다.
+/// - 백그라운드 앱 새로 고침으로도 가끔 받는다.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+	func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+		application.registerForRemoteNotifications()
+		Task { @MainActor in
+			await Cloud.shared.subscribe()
+			await Cloud.scheduleAppRefresh()
+		}
+		return true
+	}
+
+	func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+		await Cloud.shared.refresh()
+		return .newData
 	}
 }
 

@@ -1,3 +1,4 @@
+import BackgroundTasks
 import CloudKit
 import Foundation
 import Observation
@@ -87,6 +88,7 @@ final class Cloud {
 		if let d = UserDefaults.standard.data(forKey: Self.savedKey), let s = try? JSONDecoder().decode(Saved.self, from: d) {
 			macs = s.macs; allow = s.allow; lastRefresh = s.at
 		}
+		UserDefaults.standard.removeObject(forKey: "sync")   // 12-14 잠깐 쓴 변경 목록 책갈피
 		#if DEBUG
 		if ProcessInfo.processInfo.arguments.contains("-demo") { loadDemo() }
 		#endif
@@ -119,31 +121,25 @@ final class Cloud {
 
 	// MARK: 읽기
 
-	/// 영역 전체를 읽는다 (기록이 몇십 개라 매번 전부)
+	/// 지금 있는 기록을 검색해 받는다 (2026-12-14).
+	/// 전에는 영역의 변경 목록을 처음부터 받았는데, 맥이 30초마다 상태를 덮어써 목록이 몇 주 만에 수백 쪽이 됐다.
+	/// 빈 쪽만 넘기다 중간에 취소돼 12-04 부터 한 번도 끝까지 못 받았다 → 변경 목록을 쓰지 않고 지금 기록만 검색한다(1초 안).
+	/// 화면(.task)이 사라져도 받기가 취소되지 않게 따로 돈다.
 	func refresh() async {
 		#if DEBUG
 		if demo { return }
 		#endif
 		guard !refreshing else { return }
 		refreshing = true
-		defer { refreshing = false }
+		await Task { await self.fetch() }.value
+		refreshing = false
+	}
+
+	private func fetch() async {
 		do {
-			var macs: [MacItem] = [], allow: [AllowItem] = []
-			var token: CKServerChangeToken?
-			var more = true
-			while more {
-				let r = try await db.recordZoneChanges(inZoneWith: CloudKeys.zoneID, since: token)
-				for (_, result) in r.modificationResultsByID {
-					guard let rec = try? result.get().record else { continue }
-					switch rec.recordType {
-					case CloudKeys.allowType: if let a = Self.allowItem(rec) { allow.append(a) }
-					case CloudKeys.statusType: if let m = Self.macItem(rec) { macs.append(m) }
-					default: break
-					}
-				}
-				token = r.changeToken
-				more = r.moreComing
-			}
+			let all = Date.distantPast as NSDate
+			let macs = try await query(CloudKeys.statusType, NSPredicate(format: "reportedAt > %@", all)).compactMap(Self.macItem)
+			let allow = try await query(CloudKeys.allowType, NSPredicate(format: "added > %@", all)).compactMap(Self.allowItem)
 			self.macs = macs.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 			self.allow = allow.sorted { $0.added > $1.added }
 			lastRefresh = Date()
@@ -160,6 +156,48 @@ final class Cloud {
 			lastError = error.localizedDescription
 		}
 	}
+
+	private func query(_ type: String, _ predicate: NSPredicate) async throws -> [CKRecord] {
+		var out: [CKRecord] = []
+		var (results, cursor) = try await db.records(matching: CKQuery(recordType: type, predicate: predicate), inZoneWith: CloudKeys.zoneID)
+		while true {
+			out += results.compactMap { try? $0.1.get() }
+			guard let c = cursor else { break }
+			(results, cursor) = try await db.records(continuingMatchFrom: c)
+		}
+		return out
+	}
+
+	// MARK: 앱을 안 열어도 갱신
+
+	static let refreshTaskID = "com.moimz.iGate.ios.refresh"
+
+	/// 영역이 바뀌면 조용한 알림을 받게 iCloud 에 한 번 등록한다 (이미 있으면 덮어써도 같다)
+	func subscribe() async {
+		#if DEBUG
+		if demo { return }
+		#endif
+		let key = "subscribed"
+		guard !UserDefaults.standard.bool(forKey: key) else { return }
+		let sub = CKDatabaseSubscription(subscriptionID: "gate-changes")
+		let info = CKSubscription.NotificationInfo()
+		info.shouldSendContentAvailable = true
+		sub.notificationInfo = info
+		do {
+			_ = try await db.modifySubscriptions(saving: [sub], deleting: [])
+			UserDefaults.standard.set(true, forKey: key)
+		} catch {
+			print("iGate 알림 등록 실패: \(error)")
+		}
+	}
+
+	/// 다음 백그라운드 새로 고침을 한 시간 뒤 이후로 청한다 (실제 때는 iOS 가 정함)
+	static func scheduleAppRefresh() {
+		let req = BGAppRefreshTaskRequest(identifier: refreshTaskID)
+		req.earliestBeginDate = Date(timeIntervalSinceNow: 3600)
+		try? BGTaskScheduler.shared.submit(req)
+	}
+
 
 	/// 보낸 명령이 반영됐는지
 	func handled(_ mac: MacItem) -> Bool {
